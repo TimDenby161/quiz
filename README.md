@@ -1,43 +1,64 @@
-# Quiz Night
+# The Great Christmas Quiz
 
 A live party quiz. One screen hosts, and everyone answers on their phones.
 
-- **Host screen:** `host.html`. Open it on a laptop or TV.
-- **Players:** scan the QR code on the host screen, or go to the site and enter the room code.
+- **Host screen:** `host.html`. Open it on the laptop or TV everyone can see.
+- **Players:** scan the QR code on the host screen, or go to the site and type the room code.
+
+## Before the night
+
+1. **Load the songs.** Open `host.html` on the laptop you'll host from. In the 🎵 panel, click **Choose song files** and select the audio files.
+   - A file matches a song if its name contains the song name, for example `Wham! - Last Christmas.mp3`.
+   - The files stay on that laptop. They're never uploaded, and the laptop remembers them after a refresh.
+2. **Plug the laptop into speakers.** The music round plays from the host screen.
+3. **Do a test run** with your own phone (see "Testing" below).
 
 ## Running a game
 
-1. Open `host.html` on the screen everyone can see. It shows a QR code and a 4-letter room code.
-2. Friends scan the code and type their name. Someone playing remotely just needs the link and the code. The question text shows on their phone too.
-3. Press **Start quiz**. Press Space or Enter (or click the button) to move through each step:
-   question → reveal → leaderboard → next question.
-4. Each question ends when the timer runs out or when everyone has answered.
-5. On typed-answer questions, tap any answer on the reveal screen to flip it between right and wrong.
-6. At the end, **Copy results** copies the standings so you can paste them into the group chat.
+- Press **Start quiz**. Press Space or Enter (or click the yellow button) to move on each time.
+- Each question ends when the timer runs out or when everyone has answered.
+- There's a leaderboard after each round and after each physical challenge.
+- **Physical challenges** interrupt the quiz at random points, with a different order every game.
+  - The mic and motion challenges ask everyone to tap "Turn on…" on their phone first.
+  - Reactions and Tap Frenzy are knockouts, played round by round until one player is left.
+  - On Fetch challenges, tap **disqualify** next to anyone who's lying.
+- On typed answers, tap any answer on the reveal screen to flip it between right and wrong.
+- **Skip ⏭** (bottom right) skips the current question or challenge.
+- **Copy results** at the end copies the standings so you can paste them into the group chat.
 
-Keep the host tab in the front. Browsers slow down background tabs, which would hold up the game.
-
-Scores are kept in the host browser and survive a refresh. Phones that refresh or go to sleep rejoin automatically.
-
-## Editing questions
-
-Edit `questions.js`. There are instructions at the top of that file. Then:
-
-```
-git add -A && git commit -m "New questions" && git push
-```
-
-GitHub Pages updates about a minute later.
-
-Note: `questions.js` is public on the site, so a determined friend could peek at the answers.
+Keep the host tab in front. Browsers slow down background tabs, which would hold up the game.
 
 ## Scoring
 
-A correct answer scores 500 points, plus up to 500 more for answering quickly. A wrong answer or no answer scores 0.
+| Type | Points |
+|---|---|
+| Multiple choice / typed | 500 for a correct answer, plus up to 500 for answering quickly. Two-part answers score half each. |
+| Map pin | Up to 1000. You lose a point for every 3 km you're off, so 3000 km or more scores 0. |
+| Most likely to… | 500 if you voted for whoever got the most votes |
+| Funniest answer | 250 for each vote your answer gets |
+| Guess what Ashleigh picked | Correct guesses score like a multiple-choice answer. Ashleigh gets 100 for each person who guessed her right. |
+| Physical challenge | Winner 1000, last place 0, everyone else in between |
+
+## Editing questions
+
+Edit `questions.js`. There are instructions at the top of that file. Then run:
+
+```
+git add -A && git commit -m "Update questions" && git push
+```
+
+GitHub Pages updates about a minute later. Note that `questions.js` is public, so a determined friend could peek at the answers.
+
+## Testing
+
+Open `host.html` on the laptop. Join from your phone, plus a private or incognito window on the laptop if you want a second player.
 
 ## How it works
 
 The site is static files on GitHub Pages. Live messages between the host and the phones go through
 Supabase Realtime Broadcast on the "Life" project. Nothing is stored in Supabase: no tables, no data.
+Scores are kept in the host browser.
 
 **Removing it:** delete this GitHub repo. Nothing needs cleaning up in Supabase.
+
+Photo credits are in `CREDITS.md`.

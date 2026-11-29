@@ -1,51 +1,179 @@
 (() => {
   const QZ = window.QUIZ;
-  const QS = QZ.questions;
-  const KEY = "quizHostState";
+  const KEY = "quizHostState2";
   const $app = document.getElementById("app");
   const $conn = document.getElementById("conn");
-  const L = Q.LETTERS;
+  const L = Q.LETTERS, esc = Q.esc;
+  const quizHash = String(JSON.stringify(QZ).length);
 
-  // ---------- state (saved in this browser so a refresh doesn't lose the game) ----------
+  // =====================================================================
+  //  Challenge definitions
+  // =====================================================================
+  const CH = {
+    reaction: { title: "Reactions", icon: "⚡", elim: true, how: "Your phone goes RED. The instant it turns GREEN, tap it. Tap too early and you're out. Slowest each round is out.", timeout: (c) => c.delay + 3500 },
+    tapfrenzy: { title: "Tap Frenzy", icon: "👆", elim: true, how: "Tap the button as fast as you can for 5 seconds. Fewest taps each round is out.", timeout: () => 3000 + 5000 + 3000 },
+    shake: { title: "Shake It", icon: "📳", how: "Shake your phone like a present you're trying to guess, for 10 seconds. Hold on tight!", timeout: () => 3000 + 10000 + 3000, needs: "motion" },
+    stopclock: { title: "Stop the Clock", icon: "⏱️", how: "A clock counts up, then vanishes after 3 seconds. Tap STOP when you think exactly 10 seconds have passed.", timeout: () => 2000 + 20000 + 2000 },
+    shout: { title: "Shout-o-meter", icon: "📣", how: "When your phone says SHOUT, scream into it. Loudest wins. Sorry, neighbours.", timeout: () => 3000 + 4000 + 3000, needs: "mic" },
+    fetch: { title: "Fetch!", icon: "🏃", how: "", timeout: () => 0 },
+  };
+  const chDef = (c) => CH[c.type] || CH.fetch;
+  const chTitle = (c) => chDef(c).title;
+  const chHow = (c) => (c.type === "fetch" ? c.task || "First to do it wins!" : chDef(c).how);
+
+  // =====================================================================
+  //  State (saved in this browser, so a refresh doesn't lose the game)
+  // =====================================================================
   function newCode() {
     const A = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     let s = "";
     for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
     return s;
   }
-  function fresh() {
-    return { room: newCode(), phase: "lobby", qi: -1, players: {}, kicked: {}, answers: {}, overrides: {}, endsAt: 0, prevRanks: {} };
+  function fresh(room, players) {
+    return {
+      v: quizHash, room: room || newCode(), phase: "lobby", si: -1, steps: null,
+      players: players || {}, kicked: {}, ans: {}, ov: {}, votes: {}, ch: {}, order: {},
+      endsAt: 0, voteEndsAt: 0, prevRanks: {},
+    };
   }
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !S.room) S = fresh();
-  if (S.qi >= QS.length) S.qi = QS.length - 1;
+  if (S.v !== quizHash) S = fresh(S.room, S.phase === "lobby" ? S.players : {}); // questions changed
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
   save();
 
-  const qTime = (q) => q.time || QZ.defaultTime || 20;
-  const correctText = (q) => (q.type === "choice" ? q.options[q.answer] : (q.accept || [])[0] || "");
+  // =====================================================================
+  //  Building the running order (challenges dropped in at random)
+  // =====================================================================
+  function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  function buildSteps() {
+    const steps = [];
+    QZ.rounds.forEach((r, ri) => {
+      if (!r.questions?.length) return;
+      steps.push({ k: "round", r: ri });
+      r.questions.forEach((_, qi) => steps.push({ k: "q", r: ri, i: qi }));
+    });
+    const chs = shuffle((QZ.challenges || []).map((_, ci) => ({ k: "ch", c: ci })));
+    // slots = after a question that's followed by another question (i.e. mid-round)
+    const slots = [];
+    for (let i = 1; i < steps.length - 1; i++) {
+      if (steps[i].k === "q" && steps[i + 1].k === "q" && steps[i].i >= 1) slots.push(i + 1);
+    }
+    const picks = [];
+    if (chs.length && slots.length) {
+      const per = slots.length / chs.length;
+      for (let b = 0; b < chs.length; b++) {
+        const lo = Math.floor(b * per), hi = Math.max(lo + 1, Math.floor((b + 1) * per));
+        picks.push(slots[Math.min(slots.length - 1, lo + Math.floor(Math.random() * (hi - lo)))]);
+      }
+    }
+    const uniq = [...new Set(picks)].sort((a, b) => b - a);
+    uniq.forEach((pos, n) => steps.splice(pos, 0, chs[n]));
+    chs.slice(uniq.length).forEach((c) => steps.push(c)); // any left over go at the end
+    return steps;
+  }
 
-  // ---------- scoring ----------
-  function isCorrect(qi, id) {
-    const ov = S.overrides[qi]?.[id];
-    if (ov !== undefined) return ov;
-    const a = S.answers[qi]?.[id];
-    if (!a) return false;
-    const q = QS[qi];
-    return q.type === "choice" ? a.a === q.answer : Q.isMatch(a.a, q.accept);
+  // =====================================================================
+  //  Helpers
+  // =====================================================================
+  const step = (si = S.si) => S.steps?.[si];
+  const qOf = (st) => (st && st.k === "q" ? QZ.rounds[st.r]?.questions[st.i] : null);
+  const chOf = (st) => (st && st.k === "ch" ? QZ.challenges[st.c] : null);
+  const curQ = () => qOf(step());
+  const qTime = (st) => { const q = qOf(st); return q.time || QZ.rounds[st.r].time || QZ.defaultTime || 20; };
+  const partsOf = (q) => q.parts || [q.accept || []];
+  const answerText = (q) => {
+    if (q.type === "choice") return q.options[q.answer];
+    if (q.type === "text") return partsOf(q).map((p) => p[0] || "").join("  +  ");
+    if (q.type === "pin") return q.place || "";
+    return "";
+  };
+  const playerIds = () => Object.keys(S.players);
+  const playerCount = () => playerIds().length;
+  const nameOf = (id) => S.players[id]?.name || "?";
+
+  function aboutTarget(si) {
+    const q = qOf(step(si));
+    const want = Q.norm(q?.person || "");
+    return playerIds().find((id) => Q.norm(S.players[id].name) === want) || null;
   }
-  function pts(qi, id) {
-    const a = S.answers[qi]?.[id];
-    if (!a || !isCorrect(qi, id)) return 0;
-    return Math.round(500 + 500 * a.t); // 500 for correct + up to 500 speed bonus
+  function aboutAnswer(si) {
+    const t = aboutTarget(si);
+    const a = t && S.ans[si]?.[t];
+    return a ? a.a : null;
   }
-  const revealedUpTo = () => (S.phase === "question" ? S.qi - 1 : S.qi);
+
+  // =====================================================================
+  //  Scoring
+  // =====================================================================
+  function textFrac(q, given) {
+    const parts = partsOf(q), used = new Set();
+    let c = 0;
+    (Array.isArray(given) ? given : [given]).forEach((g) => {
+      const k = parts.findIndex((p, i) => !used.has(i) && Q.isMatch(g, p));
+      if (k >= 0) { used.add(k); c++; }
+    });
+    return c / parts.length;
+  }
+  function frac(si, id) { // 0..1 how right this answer is (choice/text/about)
+    const q = qOf(step(si));
+    const ov = S.ov[si]?.[id];
+    if (ov !== undefined) return ov ? 1 : 0;
+    const a = S.ans[si]?.[id];
+    if (!a || !q) return 0;
+    if (q.type === "choice") return a.a === q.answer ? 1 : 0;
+    if (q.type === "text") return textFrac(q, a.a);
+    if (q.type === "about") { const t = aboutAnswer(si); return t !== null && id !== aboutTarget(si) && a.a === t ? 1 : 0; }
+    return 0;
+  }
+  function voteCounts(si) {
+    const c = {};
+    Object.values(S.ans[si] || {}).forEach((a) => { c[a.a] = (c[a.a] || 0) + 1; });
+    return c;
+  }
+  function voteTop(si) {
+    const c = voteCounts(si), max = Math.max(0, ...Object.values(c));
+    return max ? Object.keys(c).filter((k) => c[k] === max) : [];
+  }
+  function funnyVotes(si) {
+    const c = {};
+    Object.entries(S.votes[si] || {}).forEach(([voter, author]) => { if (voter !== author) c[author] = (c[author] || 0) + 1; });
+    return c;
+  }
+  const pinKm = (q, a) => Q.km(a, [q.lat, q.lon]);
+
+  function pts(si, id) {
+    const st = step(si);
+    if (!st) return 0;
+    if (st.k === "ch") return S.ch[si]?.points?.[id] || 0;
+    if (st.k !== "q") return 0;
+    const q = qOf(st), a = S.ans[si]?.[id];
+    switch (q.type) {
+      case "pin": return a ? Math.round(1000 * Math.max(0, 1 - pinKm(q, a.a) / 3000)) : 0;
+      case "vote": return a && voteTop(si).includes(a.a) ? 500 : 0;
+      case "funny": return 250 * (funnyVotes(si)[id] || 0);
+      case "about":
+        if (id === aboutTarget(si)) {
+          const t = aboutAnswer(si);
+          return t === null ? 0 : 100 * Object.entries(S.ans[si] || {}).filter(([pid, x]) => pid !== id && x.a === t).length;
+        }
+    }
+    const f = frac(si, id);
+    return f ? Math.round((500 + 500 * (a ? a.t : 0)) * f) : 0;
+  }
+  function revealed(si) {
+    if (si < S.si) return true;
+    if (si > S.si) return false;
+    if (["reveal", "board", "final"].includes(S.phase)) return true;
+    return S.phase === "challenge" && S.ch[si]?.stage === "done";
+  }
   function standings() {
-    const upTo = revealedUpTo();
+    const n = S.steps ? S.steps.length : 0;
     const list = Object.entries(S.players).map(([id, p]) => {
       let score = 0;
-      for (let i = 0; i <= upTo; i++) score += pts(i, id);
+      for (let i = 0; i < n; i++) if (revealed(i)) score += pts(i, id);
       return { id, name: p.name, score };
     });
     list.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
@@ -54,29 +182,74 @@
     return list;
   }
 
-  // ---------- what phones are told ----------
+  // =====================================================================
+  //  What the phones are told
+  // =====================================================================
   function publicState() {
-    const q = QS[S.qi];
-    const st = { room: S.room, title: QZ.title, phase: S.phase, qi: S.qi, total: QS.length, players: standings() };
-    if (q && (S.phase === "question" || S.phase === "reveal")) {
-      st.q = { type: q.type, q: q.q, options: q.options || null, image: q.image || null, time: qTime(q) };
-      st.answered = Object.keys(S.answers[S.qi] || {});
+    const st = step();
+    const s = { room: S.room, title: QZ.title, phase: S.phase, si: S.si, players: standings() };
+    if (!st) return s;
+    if (st.k !== "ch") {
+      const R = QZ.rounds[st.r];
+      s.round = { n: st.r + 1, of: QZ.rounds.length, title: R.title, subtitle: R.subtitle || "" };
     }
-    if (S.phase === "question") st.remaining = Math.max(0, S.endsAt - Date.now());
-    if (S.phase === "reveal") {
-      st.reveal = { answer: q.type === "choice" ? q.answer : null, answerText: correctText(q), results: {} };
-      for (const id of Object.keys(S.players)) {
-        st.reveal.results[id] = { answered: !!S.answers[S.qi]?.[id], correct: isCorrect(S.qi, id), pts: pts(S.qi, id) };
+    if (st.k === "q") {
+      const q = qOf(st);
+      s.qn = st.i + 1;
+      s.qof = QZ.rounds[st.r].questions.length;
+      if (["question", "voting", "reveal"].includes(S.phase)) {
+        s.q = {
+          type: q.type, q: q.q, options: q.options || null, image: q.image || null, hat: q.hat || null,
+          time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1,
+          view: q.type === "pin" ? q.view || "world" : null, person: q.person || null,
+          target: q.type === "about" ? aboutTarget(S.si) : null, audio: !!q.audio,
+        };
+        s.answered = Object.keys(S.ans[S.si] || {});
       }
+      if (S.phase === "question") s.remaining = Math.max(0, S.endsAt - Date.now());
+      if (S.phase === "voting") {
+        s.remaining = Math.max(0, S.voteEndsAt - Date.now());
+        s.q.voteTime = q.voteTime || 30;
+        s.entries = (S.order[S.si] || []).map((aid) => ({ k: aid, text: S.ans[S.si][aid]?.a || "" }));
+        s.voted = Object.keys(S.votes[S.si] || {});
+      }
+      if (S.phase === "reveal") s.reveal = revealData();
     }
-    return st;
+    if (st.k === "ch") s.ch = publicCh();
+    return s;
   }
 
-  // ---------- realtime ----------
+  function revealData() {
+    const si = S.si, q = curQ(), ans = S.ans[si] || {};
+    const r = { type: q.type, answerText: answerText(q), results: {} };
+    for (const id of playerIds()) {
+      const a = ans[id];
+      r.results[id] = { answered: !!a, frac: frac(si, id), pts: pts(si, id) };
+      if (q.type === "pin" && a) r.results[id].km = Math.round(pinKm(q, a.a));
+    }
+    if (q.type === "choice") r.answer = q.answer;
+    if (q.type === "pin") Object.assign(r, { lat: q.lat, lon: q.lon });
+    if (q.type === "vote") { r.counts = voteCounts(si); r.top = voteTop(si); }
+    if (q.type === "funny") {
+      const v = funnyVotes(si);
+      r.entries = Object.keys(ans).map((id) => ({ id, text: ans[id].a, votes: v[id] || 0 })).sort((a, b) => b.votes - a.votes);
+    }
+    if (q.type === "about") {
+      const t = aboutAnswer(si);
+      r.answer = t;
+      r.answerText = t === null ? `${q.person} didn't answer!` : q.options[t];
+      r.target = aboutTarget(si);
+    }
+    return r;
+  }
+
+  // =====================================================================
+  //  Realtime
+  // =====================================================================
   let conn = null;
   function connect() {
     if (conn) conn.close();
-    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, hello: broadcast }, (status) => {
+    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, vote: onVote, chres: onChres, hello: broadcast }, (status) => {
       $conn.className = "conn " + (status === "SUBSCRIBED" ? "ok" : "bad");
       $conn.textContent = status === "SUBSCRIBED" ? "Live" : "Reconnecting…";
       if (status === "SUBSCRIBED") broadcast();
@@ -98,40 +271,115 @@
     broadcast();
   }
 
-  function onAnswer({ id, qi, a }) {
-    if (S.phase !== "question" || qi !== S.qi || !S.players[id]) return;
-    const bucket = (S.answers[qi] ||= {});
+  function onAnswer({ id, si, a }) {
+    if (S.phase !== "question" || si !== S.si || !S.players[id]) return;
+    const bucket = (S.ans[si] ||= {});
     if (bucket[id]) return broadcast(); // first answer counts
-    const q = QS[qi];
-    if (q.type === "choice") {
-      a = Number(a);
-      if (!Number.isInteger(a) || a < 0 || a >= q.options.length) return;
-    } else {
-      a = String(a || "").trim().slice(0, 80);
-      if (!a) return;
+    const q = curQ();
+    switch (q.type) {
+      case "choice": case "about":
+        a = Number(a);
+        if (!Number.isInteger(a) || a < 0 || a >= q.options.length) return;
+        break;
+      case "text": {
+        const n = partsOf(q).length;
+        a = (Array.isArray(a) ? a : [a]).slice(0, n).map((x) => String(x || "").trim().slice(0, 80));
+        if (!a.some(Boolean)) return;
+        break;
+      }
+      case "funny":
+        a = String(a || "").trim().slice(0, 140);
+        if (!a) return;
+        break;
+      case "vote":
+        if (!S.players[a]) return;
+        break;
+      case "pin":
+        if (!Array.isArray(a) || a.length !== 2 || !a.every((x) => Number.isFinite(+x))) return;
+        a = [Math.max(-90, Math.min(90, +a[0])), ((+a[1] + 540) % 360) - 180];
+        break;
+      default: return;
     }
-    const t = Math.max(0, Math.min(1, (S.endsAt - Date.now()) / (qTime(q) * 1000)));
+    const t = Math.max(0, Math.min(1, (S.endsAt - Date.now()) / (qTime(step()) * 1000)));
     bucket[id] = { a, t };
     save(); render(); broadcast();
-    if (Object.keys(bucket).length >= Object.keys(S.players).length) {
-      setTimeout(() => { if (S.phase === "question" && S.qi === qi) reveal(); }, 1200);
+    if (Object.keys(bucket).length >= playerCount()) {
+      setTimeout(() => { if (S.phase === "question" && S.si === si) endQuestion(); }, 1200);
     }
   }
 
-  // ---------- host actions ----------
-  function nextQuestion() {
-    S.prevRanks = Object.fromEntries(standings().map((p) => [p.id, p.rank]));
-    if (S.qi + 1 >= QS.length) return finish();
-    S.qi++;
-    S.phase = "question";
-    S.answers[S.qi] = {};
-    S.endsAt = Date.now() + qTime(QS[S.qi]) * 1000;
+  function onVote({ id, si, k }) {
+    if (S.phase !== "voting" || si !== S.si || !S.players[id] || id === k || !S.ans[si]?.[k]) return;
+    const v = (S.votes[si] ||= {});
+    if (v[id]) return broadcast();
+    v[id] = k;
+    save(); render(); broadcast();
+    if (Object.keys(v).length >= playerCount()) {
+      setTimeout(() => { if (S.phase === "voting" && S.si === si) reveal(); }, 1200);
+    }
+  }
+
+  // =====================================================================
+  //  Host actions
+  // =====================================================================
+  function start() {
+    S.steps = buildSteps();
+    S.si = -1;
+    advance();
+  }
+  function advance() {
+    Music.stop();
+    S.si++;
+    const st = step();
+    if (!st) { S.phase = "final"; save(); render(); broadcast(); return; }
+    if (st.k === "round") S.phase = "round";
+    else if (st.k === "q") {
+      S.phase = "question";
+      S.ans[S.si] = {};
+      S.endsAt = Date.now() + qTime(st) * 1000;
+      const q = curQ();
+      if (q.audio) Music.play(q.audio);
+    } else if (st.k === "ch") {
+      S.phase = "challenge";
+      const c = chOf(st);
+      S.ch[S.si] = { type: c.type, stage: "intro", round: 0, alive: playerIds(), entrants: playerIds(), res: {}, out: [], points: {}, token: "" };
+      Sound.siren();
+    }
     save(); render(); broadcast();
   }
-  function reveal() { S.phase = "reveal"; save(); render(); broadcast(); }
-  function board() { S.phase = "board"; save(); render(); broadcast(); }
-  function finish() { S.phase = "final"; save(); render(); broadcast(); }
+  function endQuestion() {
+    const q = curQ();
+    if (q.type === "funny") {
+      const authors = Object.keys(S.ans[S.si] || {});
+      if (authors.length >= 2) {
+        S.order[S.si] = shuffle(authors);
+        S.phase = "voting";
+        S.voteEndsAt = Date.now() + (q.voteTime || 30) * 1000;
+        S.votes[S.si] = {};
+        save(); render(); broadcast();
+        return;
+      }
+    }
+    reveal();
+  }
+  function reveal() {
+    S.phase = "reveal";
+    const q = curQ();
+    if (q.audio) Music.play(q.audio, true); // play the real thing
+    save(); render(); broadcast();
+  }
+  function afterStep() {
+    // leaderboard at the end of each round and after each challenge
+    const next = step(S.si + 1);
+    if (!next || next.k === "round" || step().k === "ch") { S.phase = "board"; Music.stop(); save(); render(); broadcast(); }
+    else advance();
+  }
+  function leaveBoard() {
+    S.prevRanks = Object.fromEntries(standings().map((p) => [p.id, p.rank]));
+    advance();
+  }
   function newGame() {
+    Music.stop();
     if (conn) conn.send("state", { room: S.room, phase: "closed" });
     S = fresh(); save(); connect(); render();
   }
@@ -142,38 +390,353 @@
     conn.send("reject", { id, reason: "The host removed you from this game." });
   }
   function toggle(id) {
-    (S.overrides[S.qi] ||= {})[id] = !isCorrect(S.qi, id);
+    (S.ov[S.si] ||= {})[id] = !(frac(S.si, id) === 1);
     save(); render(); broadcast();
   }
 
-  // ---------- rendering ----------
-  const esc = Q.esc;
-  const joinUrl = () => new URL("./", location.href).href + "?room=" + S.room;
-  const playerCount = () => Object.keys(S.players).length;
+  // =====================================================================
+  //  Physical challenges (host side)
+  // =====================================================================
+  const curCh = () => S.ch[S.si];
+  let chTimer = null;
 
-  function qHeader() {
-    return `<div class="qhead"><span>Question ${S.qi + 1} of ${QS.length}</span><span class="roomtag">Room ${esc(S.room)}</span></div>`;
+  function publicCh() {
+    const cs = curCh(), c = chOf(step());
+    return {
+      type: cs.type, title: chTitle(c), how: chHow(c), button: c.button || "", needs: chDef(c).needs || null,
+      elim: !!chDef(c).elim, stage: cs.stage, round: cs.round, token: cs.token, delay: cs.delay || 0,
+      elapsed: cs.stage === "run" ? Date.now() - cs.startAt : 0,
+      alive: cs.alive, entrants: cs.entrants, res: cs.res, lastOut: cs.lastOut || [],
+      ranking: cs.ranking || null,
+    };
   }
-  function qImage(q) {
-    const src = Q.safeImg(q.image);
-    return src ? `<img class="qimg" src="${esc(src)}" alt="">` : "";
+
+  function runRound() {
+    const cs = curCh();
+    cs.round++;
+    cs.stage = "run";
+    cs.token = Math.random().toString(36).slice(2, 10);
+    cs.res = {};
+    cs.lastOut = [];
+    cs.counter = 0;
+    cs.delay = cs.type === "reaction" ? 2000 + Math.floor(Math.random() * 4000) : 0;
+    cs.startAt = Date.now();
+    clearTimeout(chTimer);
+    const to = CH[cs.type]?.timeout(cs) || 0;
+    if (to) chTimer = setTimeout(() => endRound(cs.token), to);
+    save(); render(); broadcast();
+  }
+
+  function onChres({ id, token, v }) {
+    const cs = curCh();
+    if (S.phase !== "challenge" || !cs || cs.stage !== "run" || token !== cs.token) return;
+    if (!cs.alive.includes(id) || cs.res[id] !== undefined) return broadcast();
+    v = Number(v);
+    if (!Number.isFinite(v)) return;
+    if (cs.type === "fetch") v = ++cs.counter;
+    if (cs.type === "reaction" && v !== -1) v = Math.max(80, Math.min(5000, Math.round(v))); // under 80ms is a guess
+    if (cs.type === "tapfrenzy") v = Math.max(0, Math.min(150, Math.round(v)));
+    cs.res[id] = v;
+    save(); render(); broadcast();
+    if (cs.alive.every((pid) => cs.res[pid] !== undefined)) {
+      setTimeout(() => endRound(cs.token), cs.type === "fetch" ? 800 : 600);
+    }
+  }
+
+  function placesToPoints(cs, places) { // places: {id: place}
+    const N = cs.entrants.length;
+    cs.points = {};
+    for (const [id, p] of Object.entries(places)) {
+      cs.points[id] = N <= 1 ? 1000 : Math.round((1000 * (N - p)) / (N - 1));
+    }
+  }
+
+  function endRound(token) {
+    const cs = curCh();
+    if (!cs || cs.token !== token || cs.stage !== "run") return;
+    clearTimeout(chTimer);
+    const def = CH[cs.type] || CH.fetch;
+    const val = (id) => cs.res[id];
+
+    if (def.elim) {
+      const alive = cs.alive;
+      let out = [];
+      if (cs.type === "reaction") {
+        const early = alive.filter((id) => val(id) === -1);
+        const none = alive.filter((id) => val(id) === undefined);
+        if (early.length && early.length < alive.length) out = early;
+        else if (!early.length && none.length && none.length < alive.length) out = none;
+        else if (!early.length && !none.length) {
+          const worst = Math.max(...alive.map(val));
+          out = alive.filter((id) => val(id) === worst);
+        }
+      } else {
+        const v = (id) => val(id) ?? 0;
+        const worst = Math.min(...alive.map(v));
+        out = alive.filter((id) => v(id) === worst);
+      }
+      if (out.length >= alive.length) out = []; // everyone tied: replay the round
+      cs.lastOut = out;
+      if (out.length) cs.out.push(out);
+      cs.alive = alive.filter((id) => !out.includes(id));
+      if (cs.alive.length <= 1) {
+        const places = {};
+        cs.alive.forEach((id) => { places[id] = 1; });
+        let remaining = cs.alive.length;
+        for (let g = cs.out.length - 1; g >= 0; g--) {
+          cs.out[g].forEach((id) => { places[id] = remaining + 1; });
+          remaining += cs.out[g].length;
+        }
+        finishCh(places);
+      } else {
+        cs.stage = "roundover";
+      }
+    } else {
+      // single round, ranked
+      const score = (id) => {
+        const v = val(id);
+        if (v === undefined) return null;
+        if (cs.type === "stopclock") return -Math.abs(v - 10000);
+        if (cs.type === "fetch") return -v;
+        return v; // shake, shout: higher is better
+      };
+      const done = cs.entrants.filter((id) => score(id) !== null).sort((a, b) => score(b) - score(a));
+      const places = {};
+      done.forEach((id, i) => { places[id] = i > 0 && score(id) === score(done[i - 1]) ? places[done[i - 1]] : i + 1; });
+      cs.entrants.filter((id) => score(id) === null).forEach((id) => { places[id] = cs.entrants.length; });
+      finishCh(places);
+    }
+    save(); render(); broadcast();
+  }
+
+  function finishCh(places) {
+    const cs = curCh();
+    cs.stage = "done";
+    placesToPoints(cs, places);
+    cs.ranking = Object.entries(places)
+      .map(([id, place]) => ({ id, place, pts: cs.points[id], v: cs.res[id] }))
+      .sort((a, b) => a.place - b.place);
+    cs.places = places;
+  }
+
+  function disqualify(id) { // fetch: host says "that's not a sock"
+    const cs = curCh();
+    if (!cs || cs.type !== "fetch") return;
+    delete cs.res[id];
+    if (cs.stage === "done") {
+      // recompute
+      const order = Object.entries(cs.res).sort((a, b) => a[1] - b[1]).map(([pid]) => pid);
+      const places = {};
+      order.forEach((pid, i) => { places[pid] = i + 1; });
+      cs.entrants.filter((pid) => !order.includes(pid)).forEach((pid) => { places[pid] = cs.entrants.length; });
+      finishCh(places);
+    }
+    save(); render(); broadcast();
+  }
+
+  function fmtVal(type, v) {
+    if (v === undefined || v === null) return "—";
+    switch (type) {
+      case "reaction": return v === -1 ? "TOO EARLY" : `${v} ms`;
+      case "tapfrenzy": return `${v} taps`;
+      case "shake": return `${v} power`;
+      case "stopclock": return `${(v / 1000).toFixed(2)} s`;
+      case "shout": return `${v} dB-ish`;
+      case "fetch": return Q.ord(v);
+    }
+    return String(v);
+  }
+
+  // =====================================================================
+  //  Sounds
+  // =====================================================================
+  let actx = null;
+  const ac = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
+  const Sound = {
+    siren() {
+      try {
+        const c = ac(); c.resume();
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "sawtooth";
+        const t = c.currentTime;
+        for (let i = 0; i < 4; i++) {
+          o.frequency.setValueAtTime(520, t + i * 0.6);
+          o.frequency.linearRampToValueAtTime(1100, t + i * 0.6 + 0.3);
+          o.frequency.linearRampToValueAtTime(520, t + i * 0.6 + 0.6);
+        }
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.12, t + 0.05);
+        g.gain.setValueAtTime(0.12, t + 2.3);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+        o.connect(g).connect(c.destination);
+        o.start(t); o.stop(t + 2.5);
+      } catch { /* no audio */ }
+    },
+  };
+
+  // =====================================================================
+  //  Music: song files chosen on this laptop, effects done in the browser
+  // =====================================================================
+  const Music = (() => {
+    const DB = "quizMusic";
+    let files = {}; // name -> Blob
+    const buffers = {};
+    let playing = [];
+    let lastSpec = null;
+
+    function idb() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open(DB, 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("files");
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+    }
+    async function loadSaved() {
+      try {
+        const db = await idb();
+        await new Promise((res) => {
+          const tx = db.transaction("files", "readonly"), st = tx.objectStore("files");
+          const req = st.openCursor();
+          req.onsuccess = () => { const c = req.result; if (c) { files[c.key] = c.value; c.continue(); } else res(); };
+          req.onerror = () => res();
+        });
+      } catch { /* ignore */ }
+    }
+    async function add(fileList) {
+      const db = await idb().catch(() => null);
+      for (const f of fileList) {
+        if (!/^audio\//.test(f.type) && !/\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(f.name)) continue;
+        files[f.name] = f;
+        if (db) {
+          await new Promise((res) => {
+            const tx = db.transaction("files", "readwrite");
+            tx.objectStore("files").put(f, f.name);
+            tx.oncomplete = res; tx.onerror = res;
+          });
+        }
+      }
+    }
+    async function clear() {
+      files = {};
+      for (const k in buffers) delete buffers[k];
+      try { const db = await idb(); db.transaction("files", "readwrite").objectStore("files").clear(); } catch { /* ignore */ }
+    }
+    const fileFor = (song) => {
+      const n = Q.norm(song);
+      return Object.keys(files).find((k) => Q.norm(k.replace(/\.[a-z0-9]+$/i, "")).includes(n));
+    };
+    function needed() {
+      const songs = [];
+      QZ.rounds.forEach((r) => r.questions.forEach((q) => {
+        if (!q.audio) return;
+        (Array.isArray(q.audio) ? q.audio : [q.audio]).forEach((a) => songs.push(a.song));
+      }));
+      return [...new Set(songs)];
+    }
+    async function buffer(song) {
+      const f = fileFor(song);
+      if (!f) return null;
+      if (!buffers[f]) buffers[f] = await ac().decodeAudioData(await files[f].arrayBuffer());
+      return buffers[f];
+    }
+    function stop() {
+      playing.forEach((n) => { try { n.stop(); } catch { /* already stopped */ } });
+      playing = [];
+    }
+    async function play(spec, plain = false) {
+      stop();
+      lastSpec = { spec, plain };
+      const c = ac();
+      await c.resume();
+      const specs = Array.isArray(spec) ? spec : [spec];
+      const t0 = c.currentTime + 0.1;
+      for (const s of specs) {
+        const b = await buffer(s.song).catch(() => null);
+        if (!b) continue;
+        const effect = plain ? "normal" : s.effect || "normal";
+        const isIntro = s.effect === "intro";
+        const start = Math.min(b.duration - 1, s.start ?? (isIntro ? 0 : 30));
+        let length = s.length ?? (isIntro ? 1.5 : 12);
+        if (plain) length = Math.max(length, 12);
+        length = Math.min(length, b.duration - start);
+        let src = c.createBufferSource();
+        let offset = start;
+        if (effect === "reverse") {
+          const sr = b.sampleRate, from = Math.floor(start * sr), n = Math.floor(length * sr);
+          const rb = c.createBuffer(b.numberOfChannels, n, sr);
+          for (let ch = 0; ch < b.numberOfChannels; ch++) {
+            const d = b.getChannelData(ch), out = rb.getChannelData(ch);
+            for (let i = 0; i < n; i++) out[i] = d[from + n - 1 - i] || 0;
+          }
+          src.buffer = rb; offset = 0;
+        } else {
+          src.buffer = b;
+        }
+        const rate = effect === "chipmunk" ? 1.75 : effect === "slow" ? 0.6 : 1;
+        src.playbackRate.value = rate;
+        const g = c.createGain();
+        g.gain.value = specs.length > 1 ? 0.7 : 0.95;
+        let node = src;
+        if (effect === "underwater") {
+          const f = c.createBiquadFilter();
+          f.type = "lowpass"; f.frequency.value = 380; f.Q.value = 4;
+          node.connect(f); node = f;
+        }
+        node.connect(g).connect(c.destination);
+        const dur = length / rate;
+        g.gain.setValueAtTime(g.gain.value, t0 + Math.max(0, dur - 0.3));
+        g.gain.linearRampToValueAtTime(0.0001, t0 + dur);
+        src.start(t0, offset, length);
+        playing.push(src);
+      }
+    }
+    const replay = () => lastSpec && play(lastSpec.spec, lastSpec.plain);
+    return { loadSaved, add, clear, needed, fileFor, play, stop, replay, has: () => Object.keys(files).length };
+  })();
+
+  // =====================================================================
+  //  Rendering
+  // =====================================================================
+  const joinUrl = () => new URL("./", location.href).href + "?room=" + S.room;
+  const isHuman = (q) => q.type !== "vote" && q.type !== "funny";
+
+  function header() {
+    const st = step();
+    if (!st) return "";
+    let left = "";
+    if (st.k === "q") left = `Round ${st.r + 1}: ${esc(QZ.rounds[st.r].title)} · Q${st.i + 1}/${QZ.rounds[st.r].questions.length}`;
+    if (st.k === "ch") left = "⚠️ Physical challenge";
+    return `<div class="qhead"><span>${left}</span><span class="roomtag">Room ${esc(S.room)}</span></div>`;
+  }
+
+  function musicPanel() {
+    const need = Music.needed();
+    if (!need.length) return "";
+    const found = need.filter((s) => Music.fileFor(s));
+    const missing = need.filter((s) => !Music.fileFor(s));
+    return `<details class="music" ${missing.length ? "open" : ""}>
+      <summary>🎵 Song files: ${found.length} of ${need.length} found</summary>
+      <p class="muted small">Choose your audio files (you can select a whole bunch at once). They stay on this laptop and nothing is uploaded.
+      A file counts if its name contains the song name.</p>
+      <label class="btn ghost small-btn">Choose song files<input id="musicfiles" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden></label>
+      ${Music.has() ? `<button id="musicclear" class="link">forget files</button>` : ""}
+      ${missing.length ? `<p class="small">Missing: ${missing.map((m) => `<span class="miss">${esc(m)}</span>`).join(" ")}</p>` : `<p class="small ok">All songs ready ✓</p>`}
+    </details>`;
   }
 
   function render() {
     let html = "";
-    const q = QS[S.qi];
+    const st = step();
+    const q = curQ();
 
     if (S.phase === "lobby") {
       const url = joinUrl();
       let qrSvg = "";
-      try {
-        const qr = qrcode(0, "M");
-        qr.addData(url); qr.make();
-        qrSvg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
-      } catch { qrSvg = ""; }
+      try { const qr = qrcode(0, "M"); qr.addData(url); qr.make(); qrSvg = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }); } catch { qrSvg = ""; }
       const names = Object.entries(S.players)
-        .map(([id, p]) => `<span class="chip">${esc(p.name)}<button class="x" data-kick="${esc(id)}" title="Remove">×</button></span>`)
-        .join("");
+        .map(([id, p]) => `<span class="chip">${esc(p.name)}<button class="x" data-kick="${esc(id)}" title="Remove">×</button></span>`).join("");
+      const nq = QZ.rounds.reduce((n, r) => n + r.questions.length, 0);
       html = `
         <h1 class="title">${esc(QZ.title)}</h1>
         <div class="joinbox">
@@ -187,78 +750,173 @@
         </div>
         <h2>${playerCount()} player${playerCount() === 1 ? "" : "s"} in</h2>
         <div class="chips">${names || '<span class="muted">Waiting for people to join…</span>'}</div>
-        <div class="actions">
-          <button id="primary" class="btn big" ${playerCount() ? "" : "disabled"}>Start quiz</button>
-        </div>
-        <p class="muted small">${QS.length} questions · press Space or Enter to move on</p>`;
+        <div class="actions"><button id="primary" class="btn big" ${playerCount() ? "" : "disabled"}>Start quiz</button></div>
+        <p class="muted small center-text">${QZ.rounds.length} rounds · ${nq} questions · ${(QZ.challenges || []).length} surprise physical challenges · Space/Enter moves on</p>
+        ${musicPanel()}`;
+    } else if (S.phase === "round") {
+      const R = QZ.rounds[st.r];
+      html = `<div class="roundcard"><p class="muted">Round ${st.r + 1} of ${QZ.rounds.length}</p>
+        <h1 class="title huge-title">${esc(R.title)}</h1>
+        ${R.subtitle ? `<p class="sub">${esc(R.subtitle)}</p>` : ""}
+        <div class="actions"><button id="primary" class="btn big">Let's go</button></div></div>`;
     } else if (S.phase === "question") {
-      const answered = Object.keys(S.answers[S.qi] || {}).length;
-      html = `${qHeader()}
+      const answered = Object.keys(S.ans[S.si] || {}).length;
+      let body = "";
+      if (q.type === "choice") body = `<div class="opts n${q.options.length}">${q.options.map((o, i) => `<div class="opt o${i}"><b>${L[i]}</b>${esc(o)}</div>`).join("")}</div>`;
+      else if (q.type === "about") body = `<p class="typehint">${esc(q.person)}: pick your honest answer. Everyone else: guess what ${esc(q.person)} picked!</p>
+        <div class="opts n${q.options.length}">${q.options.map((o, i) => `<div class="opt o${i}"><b>${L[i]}</b>${esc(o)}</div>`).join("")}</div>`;
+      else if (q.type === "pin") body = `<div class="mapwrap">${Q.mapSvg(q.view || "world")}</div><p class="typehint">Drop your pin on your phone</p>`;
+      else if (q.type === "vote") body = `<p class="typehint">Vote on your phone 🗳️</p>`;
+      else if (q.type === "funny") body = `<p class="typehint">Type your funniest answer on your phone ✍️</p>`;
+      else body = `<p class="typehint">Type your answer on your phone</p>`;
+      const audioBtns = q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : "";
+      const missingAudio = q.audio && (Array.isArray(q.audio) ? q.audio : [q.audio]).some((a) => !Music.fileFor(a.song));
+      html = `${header()}
         <div class="timer" id="timer"></div>
         <h1 class="question">${esc(q.q)}</h1>
-        ${qImage(q)}
-        ${q.type === "choice"
-          ? `<div class="opts n${q.options.length}">${q.options.map((o, i) => `<div class="opt o${i}"><b>${L[i]}</b>${esc(o)}</div>`).join("")}</div>`
-          : `<p class="typehint">Type your answer on your phone</p>`}
+        ${missingAudio ? `<p class="warn">⚠️ Song file not loaded. Go back to the lobby screen and choose song files.</p>` : ""}
+        ${Q.picture(q)}
+        ${body}
         <div class="actions">
           <span class="count">${answered} / ${playerCount()} answered</span>
-          <button id="primary" class="btn">Reveal answer</button>
+          ${audioBtns}
+          <button id="primary" class="btn">${q.type === "funny" ? "Start voting" : "Reveal answer"}</button>
         </div>`;
+    } else if (S.phase === "voting") {
+      const order = S.order[S.si] || [];
+      const voted = Object.keys(S.votes[S.si] || {}).length;
+      html = `${header()}
+        <div class="timer" id="timer"></div>
+        <h1 class="question small">${esc(q.q)}</h1>
+        <p class="typehint">Vote for the funniest on your phone (not your own!)</p>
+        <div class="entries">${order.map((aid, i) => `<div class="entry"><b>${i + 1}</b>${esc(S.ans[S.si][aid].a)}</div>`).join("")}</div>
+        <div class="actions"><span class="count">${voted} / ${playerCount()} voted</span>
+        <button id="primary" class="btn">Reveal votes</button></div>`;
     } else if (S.phase === "reveal") {
-      const ans = S.answers[S.qi] || {};
-      let body;
-      if (q.type === "choice") {
-        const counts = q.options.map((_, i) => Object.values(ans).filter((a) => a.a === i).length);
-        const max = Math.max(1, ...counts);
-        body = `<div class="opts n${q.options.length} revealed">${q.options.map((o, i) => `
-          <div class="opt o${i} ${i === q.answer ? "right" : "wrong"}">
-            <b>${L[i]}</b>${esc(o)}${i === q.answer ? " ✓" : ""}
-            <span class="bar" style="width:${(counts[i] / max) * 100}%"></span><span class="n">${counts[i]}</span>
-          </div>`).join("")}</div>`;
-      } else {
-        const rows = Object.entries(S.players).map(([id, p]) => {
-          const a = ans[id];
-          const ok = isCorrect(S.qi, id);
-          return `<button class="ans ${a ? (ok ? "right" : "wrong") : "none"}" data-toggle="${esc(id)}" ${a ? "" : "disabled"}>
-            <span class="who">${esc(p.name)}</span><span class="what">${a ? esc(a.a) : "no answer"}</span><span class="mark">${a ? (ok ? "✓" : "✗") : ""}</span></button>`;
-        }).join("");
-        body = `<p class="answer">Answer: <b>${esc(correctText(q))}</b></p>
-          <div class="answers">${rows}</div>
-          <p class="muted small">Tap an answer to mark it right or wrong</p>`;
-      }
-      html = `${qHeader()}<h1 class="question small">${esc(q.q)}</h1>${body}
-        <div class="actions"><button id="primary" class="btn">Show leaderboard</button></div>`;
+      html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${Q.picture(q)}${revealBody(q)}
+        <div class="actions">${q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
+        <button id="primary" class="btn">${nextLabel()}</button></div>`;
+    } else if (S.phase === "challenge") {
+      html = challengeView();
     } else if (S.phase === "board") {
-      const last = S.qi + 1 >= QS.length;
-      html = `${qHeader()}<h1 class="title">Leaderboard</h1>${boardList(standings().slice(0, 10), true)}
-        <div class="actions"><button id="primary" class="btn big">${last ? "Final results" : "Next question"}</button></div>`;
+      html = `${header()}<h1 class="title">Leaderboard</h1>${boardList(standings().slice(0, 12), true)}
+        <div class="actions"><button id="primary" class="btn big">${step(S.si + 1) ? "Keep going" : "Final results"}</button></div>`;
     } else if (S.phase === "final") {
-      const st = standings();
-      const pod = [st[1], st[0], st[2]].map((p, i) => p ? `
+      const s = standings();
+      const pod = [s[1], s[0], s[2]].map((p, i) => p ? `
         <div class="pod p${[2, 1, 3][i]}"><div class="pname">${esc(p.name)}</div><div class="pscore">${p.score}</div><div class="block">${p.rank}</div></div>` : `<div class="pod empty"></div>`).join("");
-      html = `<h1 class="title">Final results</h1><div class="podium">${pod}</div>
-        ${st.length > 3 ? boardList(st.slice(3), false) : ""}
-        <div class="actions">
-          <button id="copy" class="btn ghost">Copy results</button>
-          <button id="newgame" class="btn ghost">New game</button>
-        </div>`;
+      html = `<h1 class="title">Final results 🎄</h1><div class="podium">${pod}</div>
+        ${s.length > 3 ? boardList(s.slice(3), false) : ""}
+        <div class="actions"><button id="copy" class="btn ghost">Copy results</button><button id="newgame" class="btn ghost">New game</button></div>`;
     }
 
-    if (S.phase !== "final" && S.phase !== "lobby") {
-      html += `<div class="corner"><button id="newgame" class="link">New game</button></div>`;
-    } else if (S.phase === "lobby") {
-      html += `<div class="corner"><button id="newgame" class="link">New room code</button></div>`;
+    if (S.phase !== "final") {
+      html += `<div class="corner">${S.phase !== "lobby" ? `<button id="skip" class="link">Skip ⏭</button>` : ""}
+        <button id="newgame" class="link">${S.phase === "lobby" ? "New room code" : "New game"}</button></div>`;
     }
 
     $app.innerHTML = html;
     tick();
   }
 
+  function nextLabel() {
+    const next = step(S.si + 1);
+    if (!next || next.k === "round") return "Show leaderboard";
+    if (next.k === "ch") return "Next…";
+    return "Next question";
+  }
+
+  function revealBody(q) {
+    const si = S.si, ans = S.ans[si] || {};
+    if (q.type === "choice" || q.type === "about") {
+      const right = q.type === "choice" ? q.answer : aboutAnswer(si);
+      const counts = q.options.map((_, i) => Object.entries(ans).filter(([id, a]) => a.a === i && !(q.type === "about" && id === aboutTarget(si))).length);
+      const max = Math.max(1, ...counts);
+      const pre = q.type === "about" ? `<p class="answer">${right === null ? `${esc(q.person)} didn't answer! 🙈` : `${esc(q.person)} picked: <b>${esc(q.options[right])}</b>`}</p>` : "";
+      return pre + `<div class="opts n${q.options.length} revealed">${q.options.map((o, i) => `
+        <div class="opt o${i} ${i === right ? "right" : "wrong"}"><b>${L[i]}</b>${esc(o)}${i === right ? " ✓" : ""}
+        <span class="bar" style="width:${(counts[i] / max) * 100}%"></span><span class="n">${counts[i]}</span></div>`).join("")}</div>`;
+    }
+    if (q.type === "text") {
+      const rows = Object.entries(S.players).map(([id, p]) => {
+        const a = ans[id], f = frac(si, id);
+        const txt = a ? a.a.filter(Boolean).join(" / ") : "no answer";
+        const cls = !a ? "none" : f === 1 ? "right" : f > 0 ? "half" : "wrong";
+        return `<button class="ans ${cls}" data-toggle="${esc(id)}" ${a ? "" : "disabled"}>
+          <span class="who">${esc(p.name)}</span><span class="what">${esc(txt)}</span><span class="mark">${!a ? "" : f === 1 ? "✓" : f > 0 ? "½" : "✗"}</span></button>`;
+      }).join("");
+      return `<p class="answer">Answer: <b>${esc(answerText(q))}</b></p><div class="answers">${rows}</div>
+        <p class="muted small center-text">Tap an answer to mark it right or wrong</p>`;
+    }
+    if (q.type === "pin") {
+      const marks = Object.entries(ans).map(([id, a]) => ({ lat: a.a[0], lon: a.a[1], kind: "pin", label: nameOf(id) }));
+      marks.push({ lat: q.lat, lon: q.lon, kind: "truth", label: q.place });
+      const list = Object.entries(ans).map(([id, a]) => ({ id, km: pinKm(q, a.a) })).sort((a, b) => a.km - b.km);
+      return `<div class="mapwrap">${Q.mapSvg(q.view || "world", marks)}</div>
+        <ol class="board small">${list.map((x, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(x.id))}</span><span class="muted">${Math.round(x.km).toLocaleString()} km</span><span class="pscore">+${pts(si, x.id)}</span></li>`).join("")}</ol>`;
+    }
+    if (q.type === "vote") {
+      const c = voteCounts(si), top = voteTop(si);
+      const rows = Object.entries(c).sort((a, b) => b[1] - a[1]);
+      return `<p class="answer">${top.length ? `The people have spoken: <b>${esc(top.map(nameOf).join(" & "))}</b>` : "Nobody voted!"}</p>
+        <ol class="board small">${rows.map(([id, n]) => `<li><span class="pname">${esc(nameOf(id))}</span><span class="pscore">${n} vote${n === 1 ? "" : "s"}</span></li>`).join("")}</ol>
+        <p class="muted small center-text">Everyone who voted with the majority gets 500 points</p>`;
+    }
+    if (q.type === "funny") {
+      const v = funnyVotes(si);
+      const rows = Object.keys(ans).sort((a, b) => (v[b] || 0) - (v[a] || 0));
+      return `<div class="entries">${rows.map((id, i) => `<div class="entry ${i === 0 && v[id] ? "winner" : ""}"><b>${v[id] || 0}</b><span>${esc(ans[id].a)}<em>${esc(nameOf(id))}</em></span></div>`).join("")}</div>
+        <p class="muted small center-text">250 points per vote</p>`;
+    }
+    return "";
+  }
+
+  function challengeView() {
+    const cs = curCh(), c = chOf(step()), def = chDef(c);
+    const head = `<div class="chbanner">⚠️ PHYSICAL CHALLENGE ⚠️</div>`;
+    const title = `<h1 class="title huge-title">${def.icon} ${esc(chTitle(c))}</h1>`;
+    if (cs.stage === "intro") {
+      return `${head}${title}<p class="sub">${esc(chHow(c))}</p>
+        ${def.needs === "mic" ? `<p class="warn">Everyone: tap “Turn on microphone” on your phone now</p>` : ""}
+        ${def.needs === "motion" ? `<p class="warn">iPhone users: tap “Turn on motion” on your phone now</p>` : ""}
+        <div class="actions"><button id="primary" class="btn big">${def.elim ? "Start round 1" : "GO!"}</button></div>`;
+    }
+    const rows = (ids, showOut) => ids.map((id) => {
+      const out = showOut && cs.lastOut?.includes(id);
+      return `<li class="${out ? "out" : ""}"><span class="pname">${esc(nameOf(id))}</span>
+        ${cs.type === "fetch" && cs.res[id] !== undefined ? `<button class="link" data-dq="${esc(id)}">disqualify</button>` : ""}
+        <span class="pscore">${out ? "OUT · " : ""}${fmtVal(cs.type, cs.res[id])}</span></li>`;
+    }).join("");
+    if (cs.stage === "run") {
+      const done = cs.alive.filter((id) => cs.res[id] !== undefined).length;
+      const order = cs.type === "fetch" ? Object.keys(cs.res).sort((a, b) => cs.res[a] - cs.res[b]) : [];
+      return `${head}${title}${def.elim ? `<p class="sub">Round ${cs.round} · ${cs.alive.length} left</p>` : ""}
+        <p class="go">${cs.type === "fetch" ? esc(c.task || "GO!") : "GO GO GO!"}</p>
+        ${cs.type === "fetch" ? `<ol class="board small">${rows(order, false)}</ol>` : ""}
+        <div class="actions"><span class="count">${done} / ${cs.alive.length} done</span>
+        <button id="primary" class="btn">${cs.type === "fetch" ? "Finish" : "End round"}</button></div>`;
+    }
+    if (cs.stage === "roundover") {
+      const sorted = [...cs.alive, ...cs.lastOut];
+      return `${head}${title}<p class="sub">Round ${cs.round}: ${cs.lastOut.length ? `${esc(cs.lastOut.map(nameOf).join(", "))} ${cs.lastOut.length > 1 ? "are" : "is"} OUT!` : "Tie! Replay the round."}</p>
+        <ol class="board small">${rows(sorted, true)}</ol>
+        <div class="actions"><button id="primary" class="btn big">Round ${cs.round + 1} (${cs.alive.length} left)</button></div>`;
+    }
+    if (cs.stage === "done") {
+      return `${head}${title}<p class="sub">Results</p>
+        <ol class="board">${(cs.ranking || []).map((r) => `<li><span class="rank">${r.place}</span><span class="pname">${esc(nameOf(r.id))}</span>
+        ${cs.type === "fetch" && r.v !== undefined ? `<button class="link" data-dq="${esc(r.id)}">disqualify</button>` : ""}
+        <span class="muted">${def.elim ? "" : fmtVal(cs.type, r.v)}</span><span class="pscore">+${r.pts}</span></li>`).join("")}</ol>
+        <div class="actions"><button id="primary" class="btn big">Back to the quiz</button></div>`;
+    }
+    return "";
+  }
+
   function boardList(list, showMove) {
     return `<ol class="board">${list.map((p) => {
       let move = "";
       const before = S.prevRanks[p.id];
-      if (showMove && before && S.qi > 0) {
+      if (showMove && before) {
         if (before > p.rank) move = `<span class="up">▲${before - p.rank}</span>`;
         else if (before < p.rank) move = `<span class="down">▼${p.rank - before}</span>`;
       }
@@ -267,47 +925,82 @@
   }
 
   function tick() {
-    if (S.phase !== "question") return;
     const el = document.getElementById("timer");
-    const left = Math.max(0, S.endsAt - Date.now());
-    if (el) {
-      el.textContent = Math.ceil(left / 1000);
-      el.classList.toggle("low", left < 5000);
+    if (S.phase === "question") {
+      const left = Math.max(0, S.endsAt - Date.now());
+      if (el) { el.textContent = Math.ceil(left / 1000); el.classList.toggle("low", left < 5000); }
+      if (left <= 0) endQuestion();
+    } else if (S.phase === "voting") {
+      const left = Math.max(0, S.voteEndsAt - Date.now());
+      if (el) { el.textContent = Math.ceil(left / 1000); el.classList.toggle("low", left < 5000); }
+      if (left <= 0) reveal();
     }
-    if (left <= 0) reveal();
   }
   setInterval(tick, 250);
 
-  // ---------- clicks & keys ----------
+  // If the page was refreshed mid-challenge round, close that round.
+  if (S.phase === "challenge" && curCh()?.stage === "run") {
+    const cs = curCh(), to = CH[cs.type]?.timeout(cs) || 0;
+    if (to) setTimeout(() => endRound(cs.token), Math.max(0, cs.startAt + to - Date.now()));
+  }
+
+  // =====================================================================
+  //  Clicks & keys
+  // =====================================================================
+  function primary() {
+    switch (S.phase) {
+      case "lobby": return start();
+      case "round": return advance();
+      case "question": return endQuestion();
+      case "voting": return reveal();
+      case "reveal": return afterStep();
+      case "board": return leaveBoard();
+      case "challenge": {
+        const cs = curCh();
+        if (cs.stage === "intro" || cs.stage === "roundover") return runRound();
+        if (cs.stage === "run") return endRound(cs.token);
+        if (cs.stage === "done") return afterStep();
+      }
+    }
+  }
+
   let confirmNew = 0;
   $app.addEventListener("click", (e) => {
     const t = e.target.closest("button");
     if (!t || t.disabled) return;
     if (t.dataset.kick) return kick(t.dataset.kick);
     if (t.dataset.toggle) return toggle(t.dataset.toggle);
-    if (t.id === "primary") {
-      if (S.phase === "lobby" || S.phase === "board") nextQuestion();
-      else if (S.phase === "question") reveal();
-      else if (S.phase === "reveal") board();
-    } else if (t.id === "newgame") {
-      // two-tap confirm so it can't be hit by accident
+    if (t.dataset.dq) return disqualify(t.dataset.dq);
+    if (t.id === "primary") return primary();
+    if (t.id === "replay") return Music.replay();
+    if (t.id === "skip") {
+      if (S.phase === "challenge") { const cs = curCh(); cs.stage = "done"; cs.points = {}; cs.ranking = []; return afterStep(); }
+      return advance();
+    }
+    if (t.id === "musicclear") { Music.clear().then(render); return; }
+    if (t.id === "newgame") {
       if (S.phase === "lobby" && !playerCount()) return newGame();
       if (Date.now() - confirmNew < 3000) return newGame();
       confirmNew = Date.now();
       t.textContent = "Tap again to end this game";
       setTimeout(() => { if (t.isConnected) render(); }, 3000);
     } else if (t.id === "copy") {
-      const text = `${QZ.title} — results\n` + standings().map((p) => `${p.rank}. ${p.name} — ${p.score}`).join("\n");
+      const text = `${QZ.title}: results\n` + standings().map((p) => `${p.rank}. ${p.name} (${p.score})`).join("\n");
       navigator.clipboard?.writeText(text).then(() => { t.textContent = "Copied!"; }, () => { t.textContent = "Couldn't copy"; });
     }
   });
+  $app.addEventListener("change", async (e) => {
+    if (e.target.id === "musicfiles") { await Music.add(e.target.files); render(); }
+  });
   document.addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
     if (e.key === " " || e.key === "Enter" || e.key === "ArrowRight") {
       const b = document.getElementById("primary");
       if (b && !b.disabled) { e.preventDefault(); b.click(); }
     }
   });
 
+  Music.loadSaved().then(() => { if (S.phase === "lobby") render(); });
   connect();
   render();
 })();

@@ -74,5 +74,68 @@ window.Q = (() => {
 
   const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
-  return { connect, norm, isMatch, esc, safeImg, LETTERS };
+  // ---------- map ----------
+  const VIEWS = {
+    world: [-180, -58, 180, 84],
+    europe: [-25, 30, 45, 71],
+    usa: [-128, 22, -64, 52],
+  };
+  function viewOf(v) {
+    const b = Array.isArray(v) ? v : VIEWS[v] || VIEWS.world;
+    const [lonMin, latMin, lonMax, latMax] = b;
+    const k = Math.cos(((latMin + latMax) / 2) * Math.PI / 180) || 1; // squash x so regions aren't stretched
+    return { lonMin, latMin, lonMax, latMax, k: Math.max(0.35, k) };
+  }
+  const toXY = (V, lat, lon) => [(lon + 180) * V.k, 90 - lat];
+  function fromXY(V, x, y) { return [90 - y, x / V.k - 180]; }
+
+  // markers: [{lat, lon, kind: "pin"|"truth"|"mine", label}]
+  function mapSvg(view, markers = []) {
+    const V = viewOf(view);
+    const x0 = (V.lonMin + 180) * V.k, y0 = 90 - V.latMax;
+    const w = (V.lonMax - V.lonMin) * V.k, h = V.latMax - V.latMin;
+    const r = w / 55;
+    const m = markers.map((mk) => {
+      const [x, y] = toXY(V, mk.lat, mk.lon);
+      const label = mk.label ? `<text x="${x}" y="${y - r * 1.6}" font-size="${r * 1.5}" text-anchor="middle" class="mlabel">${esc(mk.label)}</text>` : "";
+      if (mk.kind === "truth") {
+        return `<g class="mtruth"><circle cx="${x}" cy="${y}" r="${r * 1.4}"/><circle cx="${x}" cy="${y}" r="${r * 0.5}" class="dot"/>${label}</g>`;
+      }
+      return `<g class="mpin ${mk.kind === "mine" ? "mine" : ""}"><circle cx="${x}" cy="${y}" r="${r * 0.8}"/>${label}</g>`;
+    }).join("");
+    return `<svg class="map" viewBox="${x0} ${y0} ${w} ${h}" data-view='${esc(JSON.stringify(Array.isArray(view) ? view : view || "world"))}'>
+      <rect x="${x0 - w}" y="${y0 - h}" width="${w * 3}" height="${h * 3}" class="sea"/>
+      <g transform="scale(${V.k} 1)"><path d="${window.WORLD_PATH || ""}" class="land" stroke-width="0.8" vector-effect="non-scaling-stroke"/></g>
+      ${m}</svg>`;
+  }
+  // screen tap -> [lat, lon]
+  function mapPoint(svg, clientX, clientY, view) {
+    const pt = svg.createSVGPoint();
+    pt.x = clientX; pt.y = clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    return fromXY(viewOf(view), p.x, p.y);
+  }
+  function km(a, b) {
+    const R = 6371, rad = Math.PI / 180;
+    const dLat = (b[0] - a[0]) * rad, dLon = (b[1] - a[1]) * rad;
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(s));
+  }
+
+  // ---------- picture with optional Santa hat ----------
+  const HAT = `<svg viewBox="0 0 100 80" class="hat-svg"><path d="M8 62 C20 20 55 0 92 18 C78 22 70 34 66 62 Z" fill="#d62f3a"/><path d="M50 8 C70 4 88 10 92 18 C84 16 72 16 62 22 Z" fill="#a8202b" opacity=".6"/><rect x="2" y="58" width="72" height="16" rx="8" fill="#fff"/><circle cx="92" cy="20" r="9" fill="#fff"/></svg>`;
+  function picture(q) {
+    const src = safeImg(q.image);
+    if (!src) return "";
+    let hat = "";
+    if (q.hat) {
+      const h = Object.assign({ x: 50, y: 4, size: 34, rot: -12 }, q.hat === true ? {} : q.hat);
+      hat = `<div class="hat" style="left:${+h.x}%;top:${+h.y}%;width:${+h.size}%;transform:translate(-50%,-50%) rotate(${+h.rot}deg)">${HAT}</div>`;
+    }
+    return `<div class="pic"><div class="picin"><img src="${esc(src)}" alt="">${hat}</div></div>`;
+  }
+
+  function ord(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+
+  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord };
 })();
