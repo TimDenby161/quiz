@@ -17,8 +17,11 @@
   let st = null, lastStateAt = 0, localEnds = 0;
   let pending = null;      // { si, a } answer sent, not yet confirmed
   let pendingVote = null;  // { si, k }
+  let pendingGuess = null; // { si, gi, k }
   let myShown = null;      // { si, text }
+  let myText = {};         // si -> what I wrote (to spot my own anonymous answer)
   let pinDraft = null;     // [lat, lon] while choosing
+  let dragDraft = null;    // { si, keys } while ordering
   let error = "", viewKey = "";
 
   // ---------- joining ----------
@@ -78,11 +81,12 @@
       localStorage.removeItem(ROOM_KEY);
       return showJoin();
     }
-    if (st && s.si !== st.si) { pinDraft = null; }
+    if (st && s.si !== st.si) { pinDraft = null; dragDraft = null; }
     st = s;
     if (!s.players.find((p) => p.id === myId)) sendJoin();
 
-    if ((s.phase === "question" || s.phase === "voting") && s.remaining !== undefined) localEnds = Date.now() + s.remaining;
+    if (s.phase === "question" || s.phase === "voting") localEnds = Date.now() + (s.remaining || 0);
+    if (s.phase === "guess") localEnds = Date.now() + (s.guess.remaining || 0);
     if (s.phase === "question" && pending?.si === s.si) {
       if (s.answered.includes(myId)) pending = null;
       else send("answer", { id: myId, si: s.si, a: pending.a }); // resend if lost
@@ -91,8 +95,12 @@
       if (s.voted.includes(myId)) pendingVote = null;
       else send("vote", { id: myId, si: s.si, k: pendingVote.k });
     }
+    if (s.phase === "guess" && pendingGuess?.si === s.si && pendingGuess.gi === s.guess.gi && s.guess.stage === "guessing") {
+      if (s.guess.guessed.includes(myId)) pendingGuess = null;
+      else send("guess", { id: myId, si: s.si, gi: s.guess.gi, k: pendingGuess.k });
+    }
     if (s.phase === "challenge" && Game.cur && Game.cur.token === s.ch.token && Game.cur.sent !== undefined && s.ch.res[myId] === undefined && s.ch.stage === "run") {
-      send("chres", { id: myId, token: s.ch.token, v: Game.cur.sent }); // resend
+      send("chres", { id: myId, token: s.ch.token, v: Game.cur.sent });
     }
     render();
   }
@@ -105,6 +113,7 @@
   }
   const me = () => st && st.players.find((p) => p.id === myId);
   const nameOf = (id) => st.players.find((p) => p.id === id)?.name || "?";
+  const isMyEntry = () => st.phase === "guess" && myText[st.si] !== undefined && myText[st.si] === st.guess.text;
 
   function render() {
     if (!st) return;
@@ -113,8 +122,10 @@
 
     const answered = st.phase === "question" && (st.answered.includes(myId) || pending?.si === st.si);
     const voted = st.phase === "voting" && (st.voted.includes(myId) || pendingVote?.si === st.si);
-    const timeUp = (st.phase === "question" || st.phase === "voting") && localEnds - Date.now() <= 0;
-    let key = [st.phase, st.si, answered, voted, timeUp].join("|");
+    const guessed = st.phase === "guess" && (st.guess.guessed.includes(myId) || (pendingGuess?.si === st.si && pendingGuess.gi === st.guess.gi));
+    const timeUp = ["question", "voting", "guess"].includes(st.phase) && localEnds - Date.now() <= 0;
+    let key = [st.phase, st.si, answered, voted, timeUp, guessed].join("|");
+    if (st.phase === "guess") key += `|${st.guess.gi}|${st.guess.stage}`;
     if (st.phase === "reveal") key += JSON.stringify(st.reveal.results[myId]);
     if (st.phase === "challenge") key += "|" + [st.ch.stage, st.ch.token, st.ch.alive.includes(myId), st.ch.entrants.includes(myId)].join("|");
 
@@ -131,16 +142,14 @@
       html += `<div class="center"><p class="muted">Round ${st.round.n} of ${st.round.of}</p><h1 class="title">${esc(st.round.title)}</h1>
         <p>${esc(st.round.subtitle)}</p></div>`;
     } else if (st.phase === "question") {
-      html += `<div class="pq"><div class="qnum">${esc(st.round.title)} · ${st.qn}/${st.qof}</div>
+      const sitOut = q.type === "about" && q.fixed && q.target === myId;
+      html += `<div class="pq ${q.type === "pin" ? "pinq" : ""}"><div class="qnum">${esc(st.round.title)} · ${st.qn}/${st.qof}</div>
         <div class="tbar"><span id="tfill"></span></div>
         <h2 class="question">${esc(q.q)}</h2>${q.audio ? `<p class="muted center-text">🔊 Listen to the host screen</p>` : ""}${Q.picture(q)}`;
-      if (answered) {
-        html += `<div class="locked"><p>Locked in ✓</p><p class="mine">${esc(myShown?.si === st.si ? myShown.text : "")}</p><p class="muted">Waiting for everyone else…</p></div>`;
-      } else if (timeUp) {
-        html += `<div class="locked"><p>Time's up! ⏰</p></div>`;
-      } else {
-        html += inputFor(q);
-      }
+      if (sitOut) html += `<div class="locked"><p>This one's about you 😏</p><p class="muted">Sit back and watch them guess. You get 100 points for everyone who gets you right.</p></div>`;
+      else if (answered) html += `<div class="locked"><p>Locked in ✓</p><p class="mine">${esc(myShown?.si === st.si ? myShown.text : "")}</p><p class="muted">Waiting for everyone else…</p></div>`;
+      else if (timeUp) html += `<div class="locked"><p>Time's up! ⏰</p></div>`;
+      else html += inputFor(q);
       html += `</div>`;
     } else if (st.phase === "voting") {
       html += `<div class="pq"><div class="tbar"><span id="tfill"></span></div><h2 class="question">${esc(q.q)}</h2>`;
@@ -150,6 +159,25 @@
         const list = st.entries.filter((e) => e.k !== myId);
         html += `<p class="muted center-text">Vote for the funniest:</p><div class="votelist">${list.map((e) =>
           `<button class="voteopt" data-vk="${esc(e.k)}">${esc(e.text)}</button>`).join("") || `<p class="muted">Nothing to vote for!</p>`}</div>`;
+      }
+      html += `</div>`;
+    } else if (st.phase === "guess") {
+      const g = st.guess;
+      html += `<div class="pq">${g.stage === "guessing" ? `<div class="tbar"><span id="tfill"></span></div>` : ""}
+        <p class="qnum">${esc(q.q)} · ${g.gi + 1} of ${g.of}</p><div class="bigquote small">“${esc(g.text)}”</div>`;
+      if (g.stage === "shown") {
+        const right = g.right.includes(myId);
+        html += `<div class="result ${g.author === myId ? "right" : right ? "right" : "none"}"><p>Written by</p><h1>${esc(nameOf(g.author))}</h1>
+          <p>${g.author === myId ? `You fooled ${st.players.length - 1 - g.right.length} of them 😈` : right ? "You spotted it! +200" : "Not who you thought!"}</p></div>`;
+      } else if (isMyEntry()) {
+        html += `<div class="locked"><p>This one's YOURS 🤫</p><p class="muted">Keep a straight face. You get 100 for everyone you fool.</p></div>`;
+      } else if (guessed) {
+        html += `<div class="locked"><p>Guess locked in ✓</p></div>`;
+      } else if (timeUp) {
+        html += `<div class="locked"><p>Time's up! ⏰</p></div>`;
+      } else {
+        html += `<p class="muted center-text">Who wrote it?</p><div class="votelist">${st.players.filter((p) => p.id !== myId).map((p) =>
+          `<button class="voteopt" data-gk="${esc(p.id)}">${esc(p.name)}</button>`).join("")}</div>`;
       }
       html += `</div>`;
     } else if (st.phase === "reveal") {
@@ -166,68 +194,109 @@
 
     $app.innerHTML = html;
     if (st.phase === "challenge") Game.render();
+    if (st.phase === "question") wireDrag();
     if (st.phase === "question" && !answered && !timeUp) {
       const f = $app.querySelector("input, textarea");
-      if (f && q.type !== "pin") f.focus();
+      if (f) f.focus();
     }
     updateLive(m);
   }
 
+  const optButtons = (opts) => `<div class="popts n${opts.length}">${opts.map((o, i) => `<button class="opt o${i}" data-a="${i}"><b>${L[i]}</b>${esc(o)}</button>`).join("")}</div>`;
+
   function inputFor(q) {
-    if (q.type === "choice" || q.type === "about") {
-      const mine = q.type === "about" && q.target === myId;
-      const lead = q.type === "about" ? `<p class="aboutlead">${mine ? "🫵 This one's about YOU. Pick your honest answer!" : `What did ${esc(q.person)} pick?`}</p>` : "";
-      return `${lead}<div class="popts n${q.options.length}">${q.options.map((o, i) => `<button class="opt o${i}" data-a="${i}"><b>${L[i]}</b>${esc(o)}</button>`).join("")}</div>`;
-    }
-    if (q.type === "text") {
-      const boxes = Array.from({ length: q.parts }, (_, i) =>
-        `<input class="tans" maxlength="80" placeholder="${q.parts > 1 ? `Song ${i + 1}` : "Type your answer"}" autocapitalize="sentences" enterkeyhint="${i === q.parts - 1 ? "send" : "next"}">`).join("");
-      return `<form id="textform" class="textform" autocomplete="off">${boxes}<button class="btn big" type="submit">Submit</button></form>`;
-    }
-    if (q.type === "funny") {
-      return `<form id="funnyform" class="textform" autocomplete="off"><textarea id="funnyans" maxlength="140" rows="3" placeholder="Make them laugh…"></textarea>
-        <button class="btn big" type="submit">Submit</button></form>`;
-    }
-    if (q.type === "vote") {
-      return `<div class="votelist">${st.players.map((p) => `<button class="voteopt" data-vp="${esc(p.id)}">${esc(p.name)}${p.id === myId ? " (you!)" : ""}</button>`).join("")}</div>`;
-    }
-    if (q.type === "pin") {
-      const marks = pinDraft ? [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }] : [];
-      return `<p class="muted center-text">Tap the map to drop your pin. Pinch to zoom.</p>
-        <div class="mapwrap" id="pinmap">${Q.mapSvg(q.view, marks)}</div>
-        <button class="btn big full" id="pinlock" ${pinDraft ? "" : "disabled"}>Lock in pin 📍</button>`;
+    switch (q.type) {
+      case "choice": return optButtons(q.options);
+      case "poll": return `<p class="aboutlead">Pick the one you think MOST people will pick</p>${optButtons(q.options)}`;
+      case "about": {
+        const mine = q.target === myId;
+        return `<p class="aboutlead">${mine ? "🫵 This one's about YOU. Pick your honest answer!" : `What did ${esc(q.person)} say?`}</p>${optButtons(q.options)}`;
+      }
+      case "faceoff":
+        return `<div class="faceoff phone">${q.options.map((n, i) => `<button class="fo o${i}" data-a="${i}">${esc(n)}${q.faceIds?.[i] === myId ? " (you!)" : ""}</button>`).join(`<div class="vs">VS</div>`)}</div>`;
+      case "text": {
+        const boxes = Array.from({ length: q.parts }, (_, i) =>
+          `<input class="tans" maxlength="80" placeholder="${q.parts > 1 ? `Answer ${i + 1}` : "Type your answer"}" autocapitalize="sentences" enterkeyhint="${i === q.parts - 1 ? "send" : "next"}">`).join("");
+        return `<form id="textform" class="textform" autocomplete="off">${boxes}<button class="btn big" type="submit">Submit</button></form>`;
+      }
+      case "number":
+        return `<form id="numform" class="textform" autocomplete="off"><input id="numans" type="number" inputmode="decimal" step="any" placeholder="Your guess${q.unit ? ` (${esc(q.unit)})` : ""}">
+          <button class="btn big" type="submit">Submit</button></form>`;
+      case "funny": case "whowrote":
+        return `<form id="funnyform" class="textform" autocomplete="off"><textarea id="funnyans" maxlength="140" rows="3" placeholder="${q.type === "whowrote" ? "Be honest… it's anonymous (for now)" : "Make them laugh…"}"></textarea>
+          <button class="btn big" type="submit">Submit</button></form>`;
+      case "vote":
+        return `<div class="votelist">${st.players.map((p) => `<button class="voteopt" data-vp="${esc(p.id)}">${esc(p.name)}${p.id === myId ? " (you!)" : ""}</button>`).join("")}</div>`;
+      case "pin": {
+        const marks = pinDraft ? [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }] : [];
+        return `<p class="muted center-text">Tap the map to drop your pin. Pinch to zoom.</p>
+          <div class="mapwrap" id="pinmap">${Q.mapSvg(q.view, marks)}</div>
+          <button class="btn big full" id="pinlock" ${pinDraft ? "" : "disabled"}>Lock in pin 📍</button>`;
+      }
+      case "match": {
+        const keys = dragDraft?.si === st.si ? dragDraft.keys : q.right.map((r) => String(r.k));
+        const byK = Object.fromEntries(q.right.map((r) => [String(r.k), r]));
+        return `<p class="muted center-text">Drag the names to line them up with the right sport</p>
+          <div class="matchgrid"><div class="mcol">${q.left.map((l) => `<div class="mcell left">${esc(l.label)}</div>`).join("")}</div>
+          <div class="mcol" id="draglist">${keys.map((k) => `<div class="mcell right drag" data-k="${esc(k)}">${byK[k].image && Q.safeImg(byK[k].image) ? `<img src="${esc(Q.safeImg(byK[k].image))}" alt="">` : ""}<span>${esc(byK[k].label)}</span><span class="grip">⠿</span></div>`).join("")}</div></div>
+          <button class="btn big full" id="draglock">Lock in</button>`;
+      }
+      case "order": {
+        const keys = dragDraft?.si === st.si ? dragDraft.keys : q.items.map((r) => String(r.k));
+        const byK = Object.fromEntries(q.items.map((r) => [String(r.k), r]));
+        return `<p class="muted center-text">Drag into order</p><p class="endlabel">⬆ ${esc(q.top)}</p>
+          <div class="orderlist" id="draglist">${keys.map((k) => `<div class="mcell drag" data-k="${esc(k)}"><span>${esc(byK[k].label)}</span><span class="grip">⠿</span></div>`).join("")}</div>
+          <p class="endlabel">⬇ ${esc(q.bottom)}</p><button class="btn big full" id="draglock">Lock in</button>`;
+      }
     }
     return "";
+  }
+
+  function wireDrag() {
+    const list = document.getElementById("draglist");
+    if (!list) return;
+    Q.sortable(list, (keys) => { dragDraft = { si: st.si, keys }; });
   }
 
   function revealView(q, m) {
     const r = st.reveal, mine = r.results[myId] || {};
     const banner = (cls, h, extra = "") => `<div class="result ${cls}"><h1>${h}</h1>${mine.pts ? `<p class="plus">+${mine.pts}</p>` : ""}${extra}<p class="muted" id="rankline"></p></div>`;
-
-    if (q.type === "pin") {
-      const marks = [{ lat: r.lat, lon: r.lon, kind: "truth" }];
-      return banner(mine.answered ? (mine.pts > 600 ? "right" : mine.pts > 0 ? "half" : "wrong") : "none",
-        mine.answered ? `${(mine.km || 0).toLocaleString()} km away` : "No pin dropped",
-        `<p>It was</p><p class="big">${esc(r.answerText)}</p><div class="mapwrap small-map">${Q.mapSvg(q.view, marks)}</div>`);
-    }
-    if (q.type === "vote") {
-      const top = r.top.map(nameOf).join(" & ");
-      const iAmTop = r.top.includes(myId);
-      return banner(mine.pts ? "right" : "none", iAmTop ? "It's YOU 😂" : mine.pts ? "You agreed with the crowd" : mine.answered ? "Odd one out!" : "No vote",
-        `<p>The people have spoken:</p><p class="big">${esc(top || "nobody")}</p>`);
-    }
-    if (q.type === "funny") {
-      const my = r.entries.find((e) => e.id === myId);
-      const best = r.entries[0];
-      return banner(my?.votes ? "right" : "none", my ? `${my.votes} vote${my.votes === 1 ? "" : "s"}` : "No answer",
-        best && best.votes ? `<p>Funniest:</p><p class="big">“${esc(best.text)}”</p><p class="muted">by ${esc(nameOf(best.id))}</p>` : "");
+    switch (q.type) {
+      case "pin":
+        return banner(mine.answered ? (mine.pts > 600 ? "right" : mine.pts > 0 ? "half" : "wrong") : "none",
+          mine.answered ? `${(mine.km || 0).toLocaleString()} km away` : "No pin dropped",
+          `<p>It was</p><p class="big">${esc(r.answerText)}</p><div class="mapwrap small-map">${Q.mapSvg(q.view, [{ lat: r.lat, lon: r.lon, kind: "truth" }])}</div>`);
+      case "vote": {
+        const iAmTop = r.top.includes(myId);
+        return banner(mine.pts ? "right" : "none", iAmTop ? "It's YOU 😂" : mine.pts ? "You agreed with the crowd" : mine.answered ? "Odd one out!" : "No vote",
+          `<p>The people have spoken:</p><p class="big">${esc(r.topText || "nobody")}</p>`);
+      }
+      case "poll": case "faceoff":
+        return banner(mine.pts ? "right" : mine.answered ? "wrong" : "none", mine.pts ? "With the crowd! 🐑" : mine.answered ? "Rebel! 🦄" : "No vote",
+          `<p>The majority picked</p><p class="big">${esc(r.topText || "nobody")}</p>`);
+      case "funny": {
+        const my = r.entries.find((e) => e.id === myId), best = r.entries[0];
+        return banner(my?.votes ? "right" : "none", my ? `${my.votes} vote${my.votes === 1 ? "" : "s"}` : "No answer",
+          best && best.votes ? `<p>Funniest:</p><p class="big">“${esc(best.text)}”</p><p class="muted">by ${esc(nameOf(best.id))}</p>` : "");
+      }
+      case "whowrote":
+        return banner(mine.pts ? "right" : "none", mine.pts ? "Nice detective work" : "Zero points 🙈");
+      case "number":
+        return banner(mine.pts > 600 ? "right" : mine.pts > 0 ? "half" : mine.answered ? "wrong" : "none",
+          mine.answered ? `You said ${esc(mine.guess)}` : "No answer", `<p>The answer was</p><p class="big">${esc(r.answerText)}</p>`);
+      case "match": case "order": {
+        const n = Math.round(mine.frac * (q.type === "match" ? q.left.length : q.items.length));
+        const of = q.type === "match" ? q.left.length : q.items.length;
+        return banner(!mine.answered ? "none" : mine.frac === 1 ? "right" : mine.frac > 0 ? "half" : "wrong",
+          mine.answered ? `${n} of ${of} right` : "No answer", `<p class="small-answer">${esc(r.answerText)}</p>`);
+      }
     }
     if (q.type === "about" && r.target === myId) {
-      return banner("right", "You picked", `<p class="big">${esc(r.answerText)}</p><p>${mine.pts / 100} people guessed you right</p>`);
+      return banner("right", q.fixed ? "Your answer" : "You picked", `<p class="big">${esc(r.answerText)}</p><p>${mine.pts / 100} people got you right</p>`);
     }
     const cls = !mine.answered ? "none" : mine.frac === 1 ? "right" : mine.frac > 0 ? "half" : "wrong";
     const head = !mine.answered ? "No answer" : mine.frac === 1 ? "Correct! 🎉" : mine.frac > 0 ? "Half right!" : "Not this time";
-    return banner(cls, head, `<p>${q.type === "about" ? "" : "The answer was"}</p><p class="big">${esc(r.answerText)}</p>`);
+    return banner(cls, head, `<p>${q.type === "about" ? `${esc(q.person)} said` : "The answer was"}</p><p class="big">${esc(r.answerText)}</p>`);
   }
 
   function updateLive(m) {
@@ -242,7 +311,6 @@
       `<li class="${p.id === myId ? "me" : ""}"><span class="rank">${p.rank}</span><span class="pname">${esc(p.name)}</span><span class="pscore">${p.score}</span></li>`).join("");
     const sc = document.getElementById("myscore");
     if (sc) sc.textContent = m.score + " pts";
-    if (st.phase === "challenge") Game.live();
   }
 
   function tick() {
@@ -253,9 +321,10 @@
     } else if (room && Date.now() - lastStateAt < 3000 && $conn.textContent.startsWith("Can't")) {
       $conn.className = "conn ok"; $conn.textContent = "";
     }
-    if (!st || (st.phase !== "question" && st.phase !== "voting")) return;
+    if (!st || !["question", "voting", "guess"].includes(st.phase)) return;
+    if (st.phase === "guess" && st.guess.stage !== "guessing") return;
     const fill = document.getElementById("tfill");
-    const total = (st.phase === "voting" ? st.q.voteTime : st.q.time) * 1000;
+    const total = (st.phase === "voting" ? st.q.voteTime : st.phase === "guess" ? st.guess.time : st.q.time) * 1000;
     const left = Math.max(0, localEnds - Date.now());
     if (fill) fill.style.width = (left / total) * 100 + "%";
     if (left <= 0) render();
@@ -276,38 +345,47 @@
     const b = e.target.closest("button");
     if (!b) return;
     if (b.id === "leave") { localStorage.removeItem(ROOM_KEY); error = ""; return showJoin(); }
-    if (b.dataset.a !== undefined) { const i = Number(b.dataset.a); return submit(i, `${L[i]}: ${st.q.options[i]}`); }
+    if (b.dataset.a !== undefined) { const i = Number(b.dataset.a); return submit(i, st.q.type === "faceoff" ? st.q.options[i] : `${L[i]}: ${st.q.options[i]}`); }
     if (b.dataset.vp) return submit(b.dataset.vp, nameOf(b.dataset.vp));
     if (b.dataset.vk) {
       pendingVote = { si: st.si, k: b.dataset.vk };
       send("vote", { id: myId, si: st.si, k: b.dataset.vk });
       return render();
     }
-    if (b.id === "pinlock" && pinDraft) {
-      return submit(pinDraft, "📍 Pin dropped");
+    if (b.dataset.gk) {
+      pendingGuess = { si: st.si, gi: st.guess.gi, k: b.dataset.gk };
+      send("guess", { id: myId, si: st.si, gi: st.guess.gi, k: b.dataset.gk });
+      return render();
+    }
+    if (b.id === "pinlock" && pinDraft) return submit(pinDraft, "📍 Pin dropped");
+    if (b.id === "draglock") {
+      const keys = [...document.querySelectorAll("#draglist [data-k]")].map((x) => Number(x.dataset.k));
+      const labels = [...document.querySelectorAll("#draglist [data-k] span:first-of-type")].map((x) => x.textContent);
+      return submit(keys, labels.join(", "));
     }
   });
   $app.addEventListener("pointerup", (e) => {
     const svg = e.target.closest("#pinmap svg");
     if (!svg || !st?.q) return;
     pinDraft = Q.mapPoint(svg, e.clientX, e.clientY, st.q.view);
-    const wrap = document.getElementById("pinmap");
-    wrap.innerHTML = Q.mapSvg(st.q.view, [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }]);
+    document.getElementById("pinmap").innerHTML = Q.mapSvg(st.q.view, [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }]);
     document.getElementById("pinlock").disabled = false;
   });
   $app.addEventListener("submit", (e) => {
     e.preventDefault();
     if (e.target.id === "textform") {
       const vals = [...e.target.querySelectorAll(".tans")].map((i) => i.value.trim());
-      if (!vals.some(Boolean)) return;
-      submit(vals, vals.filter(Boolean).join(" / "));
+      if (vals.some(Boolean)) submit(vals, vals.filter(Boolean).join(" / "));
+    }
+    if (e.target.id === "numform") {
+      const v = document.getElementById("numans").value.trim();
+      if (v !== "" && Number.isFinite(Number(v))) submit(Number(v), v);
     }
     if (e.target.id === "funnyform") {
       const v = document.getElementById("funnyans").value.trim();
-      if (v) submit(v, v);
+      if (v) { myText[st.si] = v.slice(0, 140); submit(v, v); }
     }
   });
-
   // Enter in the first of two answer boxes jumps to the next box
   $app.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" || !e.target.classList.contains("tans")) return;
@@ -324,7 +402,7 @@
   //  Physical challenge mini-games (run on the phone, timed locally)
   // =====================================================================
   const Game = (() => {
-    let cur = null;             // { token, type, t0, sent }
+    let cur = null;
     let raf = 0, motionOn = false, micStream = null, analyser = null;
     const now = () => performance.now();
     const $g = () => document.getElementById("game");
@@ -332,7 +410,7 @@
     function stopLoop() { cancelAnimationFrame(raf); raf = 0; }
     function fmt(type, v) {
       if (v === undefined || v === null) return "";
-      return { reaction: v === -1 ? "Too early!" : `${v} ms`, tapfrenzy: `${v} taps`, shake: `${v} power`, stopclock: `${(v / 1000).toFixed(2)} s`, shout: `${v} loudness`, fetch: Q.ord(v) }[type] ?? String(v);
+      return { reaction: v === -1 ? "Too early!" : `${v} ms`, tapfrenzy: `${v} taps`, shake: `${v} power`, stopclock: `${(v / 1000).toFixed(2)} s`, shout: `${v} loudness` }[type] ?? "Done!";
     }
     function report(v) {
       if (!cur || cur.sent !== undefined) return;
@@ -340,10 +418,12 @@
       send("chres", { id: myId, token: cur.token, v });
       if (navigator.vibrate) navigator.vibrate(60);
       stopLoop();
-      $g().innerHTML = `<div class="gcenter"><h1>Done!</h1><p class="big">${esc(fmt(cur.type, v))}</p><p class="muted">Waiting for the others…</p></div>`;
+      const g = $g();
+      if (g) g.innerHTML = cur.type === "task"
+        ? `<div class="gcenter"><h1>Done! ✅</h1><p class="muted">The host will judge everyone at the end.</p></div>`
+        : `<div class="gcenter"><h1>Done!</h1><p class="big">${esc(fmt(cur.type, v))}</p><p class="muted">Waiting for the others…</p></div>`;
     }
 
-    // ----- permissions (asked on the intro screen, from a tap) -----
     async function enableMotion() {
       try {
         if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission === "function") {
@@ -374,7 +454,7 @@
       const amIn = ch.entrants.includes(myId), alive = ch.alive.includes(myId);
       const title = `<div class="chbanner small">⚠️ PHYSICAL CHALLENGE ⚠️</div><h1 class="title">${esc(ch.title)}</h1>`;
 
-      if (ch.stage !== "run") { stopLoop(); }
+      if (ch.stage !== "run") stopLoop();
       if (ch.stage === "done") releaseMic();
 
       if (!amIn) { g.innerHTML = `${title}<div class="gcenter"><p>You joined after this one started. Watch the screen! 👀</p></div>`; return; }
@@ -393,7 +473,11 @@
           start();
         } else if (cur.sent !== undefined) {
           g.innerHTML = `<div class="gcenter"><h1>Done!</h1><p class="big">${esc(fmt(cur.type, cur.sent))}</p><p class="muted">Waiting for the others…</p></div>`;
-        } else start(); // redraw after a refresh of the view
+        } else start();
+        return;
+      }
+      if (ch.stage === "judge") {
+        g.innerHTML = `${title}<div class="gcenter"><h1>⚖️</h1><p class="big">The host is judging…</p><p class="muted">Bribes accepted. Probably.</p></div>`;
         return;
       }
       if (ch.stage === "roundover") {
@@ -408,13 +492,10 @@
       if (ch.stage === "done") {
         const r = (ch.ranking || []).find((x) => x.id === myId);
         g.innerHTML = `${title}<div class="gcenter"><p class="muted">You came</p><h1 class="huge">${r ? Q.ord(r.place) : "—"}</h1>
-          ${r ? `<p class="plus">+${r.pts}</p>` : ""}${r && !ch.elim && r.v !== undefined ? `<p>${esc(fmt(ch.type, r.v))}</p>` : ""}</div>`;
+          ${r ? `<p class="plus">+${r.pts}</p>` : ""}</div>`;
       }
     }
 
-    function live() { /* challenge views update themselves */ }
-
-    // ----- the games -----
     function start() {
       const g = $g();
       stopLoop();
@@ -425,19 +506,12 @@
         const zone = document.getElementById("zone");
         let shownAt = 0;
         const loop = () => {
-          if (now() >= green && !shownAt) {
-            shownAt = now();
-            zone.className = "tapzone green"; zone.innerHTML = "<p>TAP!</p>";
-          }
-          if (shownAt && now() - shownAt > 3000) return; // too slow; host will time us out
+          if (now() >= green && !shownAt) { shownAt = now(); zone.className = "tapzone green"; zone.innerHTML = "<p>TAP!</p>"; }
+          if (shownAt && now() - shownAt > 3000) return;
           raf = requestAnimationFrame(loop);
         };
         loop();
-        zone.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          if (!shownAt) report(-1);
-          else report(Math.round(now() - shownAt));
-        }, { once: true });
+        zone.addEventListener("pointerdown", (e) => { e.preventDefault(); report(shownAt ? Math.round(now() - shownAt) : -1); }, { once: true });
         return;
       }
       if (c.type === "tapfrenzy") {
@@ -461,7 +535,7 @@
         return;
       }
       if (c.type === "shake") {
-        const go = c.t0 + 3000, end = go + 10000;
+        const go = c.t0 + 3000, end = go + 6000;
         let power = 0, prev = null;
         g.innerHTML = `<div class="gcenter"><h1 id="zt">3</h1><div class="meter"><span id="zm"></span></div><p class="big" id="zc"></p>
           ${motionOn ? "" : `<p class="warn">No motion sensor. Did you tap “Turn on motion”?</p>`}</div>`;
@@ -476,10 +550,9 @@
         };
         window.addEventListener("devicemotion", onMotion);
         const loop = () => {
-          const t = now();
-          const score = Math.round(power / 10);
+          const t = now(), score = Math.round(power / 10);
           if (t < go) zt.textContent = Math.ceil((go - t) / 1000);
-          else if (t < end) { zt.textContent = "SHAKE!!!"; zc.textContent = score; zm.style.width = Math.min(100, score / 12) + "%"; }
+          else if (t < end) { zt.textContent = "SHAKE!!!"; zc.textContent = score; zm.style.width = Math.min(100, score / 8) + "%"; }
           else { window.removeEventListener("devicemotion", onMotion); return report(score); }
           raf = requestAnimationFrame(loop);
         };
@@ -491,10 +564,7 @@
         g.innerHTML = `<div class="gcenter"><p class="muted">Stop at exactly 10.00</p><h1 class="clock" id="zt">Ready…</h1>
           <button class="btn big stopbtn" id="zstop">STOP</button></div>`;
         const zt = document.getElementById("zt");
-        document.getElementById("zstop").addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          if (now() >= go) report(Math.round(now() - go));
-        });
+        document.getElementById("zstop").addEventListener("pointerdown", (e) => { e.preventDefault(); if (now() >= go) report(Math.round(now() - go)); });
         const loop = () => {
           const t = now() - go;
           if (t < 0) zt.textContent = "Ready…";
@@ -507,7 +577,7 @@
         return;
       }
       if (c.type === "shout") {
-        const go = c.t0 + 3000, end = go + 4000;
+        const go = c.t0 + 3000, end = go + 3000;
         let peak = 0;
         const buf = new Float32Array(1024);
         g.innerHTML = `<div class="gcenter"><h1 id="zt">3</h1><div class="meter tall"><span id="zm"></span></div><p class="big" id="zc"></p>
@@ -520,8 +590,7 @@
             analyser.getFloatTimeDomainData(buf);
             let s = 0;
             for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-            const rms = Math.sqrt(s / buf.length);
-            level = Math.max(0, Math.round(20 * Math.log10(rms + 1e-9) + 100));
+            level = Math.max(0, Math.round(20 * Math.log10(Math.sqrt(s / buf.length) + 1e-9) + 100));
           }
           if (t < go) zt.textContent = Math.ceil((go - t) / 1000);
           else if (t < end) { zt.textContent = "SHOUT!!!"; peak = Math.max(peak, level); zc.textContent = peak; zm.style.width = Math.min(100, level) + "%"; }
@@ -531,11 +600,14 @@
         loop();
         return;
       }
-      // fetch
-      g.innerHTML = `<div class="gcenter"><p class="big">${esc(st.ch.how)}</p>
-        <button class="btn big gotit" id="zgot">${esc(st.ch.button || "DONE!")}</button>
-        <p class="muted small">Only press when you've actually done it. The host is watching. 👀</p></div>`;
-      document.getElementById("zgot").addEventListener("click", () => report(1));
+      // task: do it in the room; optional "done" button for races
+      const ch = st.ch;
+      g.innerHTML = `<div class="chbanner small">⚠️ TASK ⚠️</div><div class="gcenter"><p class="big">${esc(ch.how)}</p>
+        ${ch.time ? `<p class="muted">You have ${ch.time} seconds</p>` : ""}
+        ${ch.race ? `<button class="btn big gotit" id="zgot">${esc(ch.button || "DONE!")}</button><p class="muted small">Only press when you've actually done it. The host is watching. 👀</p>`
+          : `<p class="muted">Go go go! The host will judge everyone at the end.</p>`}</div>`;
+      const b = document.getElementById("zgot");
+      if (b) b.addEventListener("click", () => report(1));
     }
 
     $app.addEventListener("click", (e) => {
@@ -543,7 +615,7 @@
       if (e.target.closest("#g-mic")) enableMic();
     });
 
-    return { render, live, get cur() { return cur; } };
+    return { render, get cur() { return cur; } };
   })();
 
   // ---------- start ----------

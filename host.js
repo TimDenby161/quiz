@@ -1,25 +1,48 @@
 (() => {
   const QZ = window.QUIZ;
-  const KEY = "quizHostState2";
+  const KEY = "quizHostState3";
   const $app = document.getElementById("app");
   const $conn = document.getElementById("conn");
   const L = Q.LETTERS, esc = Q.esc;
   const quizHash = String(JSON.stringify(QZ).length);
 
   // =====================================================================
-  //  Challenge definitions
+  //  Physical challenges
+  //  Knockouts: everyone plays each round, the worst is out, until one is left.
+  //  Tasks: everyone does something in the room, the host puts them in order.
   // =====================================================================
   const CH = {
-    reaction: { title: "Reactions", icon: "⚡", elim: true, how: "Your phone goes RED. The instant it turns GREEN, tap it. Tap too early and you're out. Slowest each round is out.", timeout: (c) => c.delay + 3500 },
-    tapfrenzy: { title: "Tap Frenzy", icon: "👆", elim: true, how: "Tap the button as fast as you can for 5 seconds. Fewest taps each round is out.", timeout: () => 3000 + 5000 + 3000 },
-    shake: { title: "Shake It", icon: "📳", how: "Shake your phone like a present you're trying to guess, for 10 seconds. Hold on tight!", timeout: () => 3000 + 10000 + 3000, needs: "motion" },
-    stopclock: { title: "Stop the Clock", icon: "⏱️", how: "A clock counts up, then vanishes after 3 seconds. Tap STOP when you think exactly 10 seconds have passed.", timeout: () => 2000 + 20000 + 2000 },
-    shout: { title: "Shout-o-meter", icon: "📣", how: "When your phone says SHOUT, scream into it. Loudest wins. Sorry, neighbours.", timeout: () => 3000 + 4000 + 3000, needs: "mic" },
-    fetch: { title: "Fetch!", icon: "🏃", how: "", timeout: () => 0 },
+    reaction: {
+      title: "Reactions", icon: "⚡",
+      how: "Your phone goes RED. The instant it turns GREEN, tap it. Too early or slowest = OUT. Last one standing wins.",
+      timeout: (c) => c.delay + 3500, score: (v) => (v === -1 ? -Infinity : -v),
+    },
+    tapfrenzy: {
+      title: "Tap Frenzy", icon: "👆",
+      how: "Tap as fast as you can for 5 seconds. Fewest taps is OUT each round. Last one standing wins.",
+      timeout: () => 3000 + 5000 + 3000, score: (v) => v,
+    },
+    shake: {
+      title: "Shake It", icon: "📳", needs: "motion",
+      how: "Shake your phone like a present you're trying to guess. 6 seconds a round. Weakest shaker is OUT each round. Hold on tight!",
+      timeout: () => 3000 + 6000 + 3000, score: (v) => v,
+    },
+    stopclock: {
+      title: "Stop the Clock", icon: "⏱️",
+      how: "A clock counts up, then vanishes after 3 seconds. Tap STOP at exactly 10 seconds. Furthest away is OUT each round.",
+      timeout: () => 2000 + 20000 + 2000, score: (v) => -Math.abs(v - 10000),
+    },
+    shout: {
+      title: "Shout-o-meter", icon: "📣", needs: "mic",
+      how: "When your phone says SHOUT, scream into it for 3 seconds. Quietest is OUT each round. Sorry, neighbours.",
+      timeout: () => 3000 + 3000 + 3000, score: (v) => v,
+    },
+    task: { title: "Task", icon: "🏆", judge: true },
   };
-  const chDef = (c) => CH[c.type] || CH.fetch;
-  const chTitle = (c) => chDef(c).title;
-  const chHow = (c) => (c.type === "fetch" ? c.task || "First to do it wins!" : chDef(c).how);
+  CH.fetch = CH.task;
+  const chDef = (c) => CH[c.type] || CH.task;
+  const chTitle = (c) => (chDef(c).judge ? c.title || "Task" : chDef(c).title);
+  const chHow = (c) => (chDef(c).judge ? c.task || "" : chDef(c).how);
 
   // =====================================================================
   //  State (saved in this browser, so a refresh doesn't lose the game)
@@ -34,6 +57,7 @@
     return {
       v: quizHash, room: room || newCode(), phase: "lobby", si: -1, steps: null,
       players: players || {}, kicked: {}, ans: {}, ov: {}, votes: {}, ch: {}, order: {},
+      shuf: {}, face: {}, guess: {}, gorder: {}, gi: 0, gstage: "", gEnds: 0,
       endsAt: 0, voteEndsAt: 0, prevRanks: {},
     };
   }
@@ -45,7 +69,7 @@
   save();
 
   // =====================================================================
-  //  Building the running order (challenges dropped in at random)
+  //  Running order (challenges dropped in at random, mid-round)
   // =====================================================================
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function buildSteps() {
@@ -56,7 +80,6 @@
       r.questions.forEach((_, qi) => steps.push({ k: "q", r: ri, i: qi }));
     });
     const chs = shuffle((QZ.challenges || []).map((_, ci) => ({ k: "ch", c: ci })));
-    // slots = after a question that's followed by another question (i.e. mid-round)
     const slots = [];
     for (let i = 1; i < steps.length - 1; i++) {
       if (steps[i].k === "q" && steps[i + 1].k === "q" && steps[i].i >= 1) slots.push(i + 1);
@@ -71,7 +94,7 @@
     }
     const uniq = [...new Set(picks)].sort((a, b) => b - a);
     uniq.forEach((pos, n) => steps.splice(pos, 0, chs[n]));
-    chs.slice(uniq.length).forEach((c) => steps.push(c)); // any left over go at the end
+    chs.slice(uniq.length).forEach((c) => steps.push(c));
     return steps;
   }
 
@@ -84,15 +107,24 @@
   const curQ = () => qOf(step());
   const qTime = (st) => { const q = qOf(st); return q.time || QZ.rounds[st.r].time || QZ.defaultTime || 20; };
   const partsOf = (q) => q.parts || [q.accept || []];
-  const answerText = (q) => {
-    if (q.type === "choice") return q.options[q.answer];
-    if (q.type === "text") return partsOf(q).map((p) => p[0] || "").join("  +  ");
-    if (q.type === "pin") return q.place || "";
-    return "";
-  };
+  const pairName = (p) => (typeof p[0] === "string" ? p[0] : p[0].name);
   const playerIds = () => Object.keys(S.players);
   const playerCount = () => playerIds().length;
   const nameOf = (id) => S.players[id]?.name || "?";
+  const isAbout = (q) => q.type === "about";
+  const fixedAbout = (q) => isAbout(q) && Number.isInteger(q.answer);
+  const placePts = (N, place) => (N <= 1 ? 1000 : Math.round((1000 * (N - place)) / (N - 1)));
+
+  function answerText(q, si = S.si) {
+    switch (q.type) {
+      case "choice": return q.options[q.answer];
+      case "text": return partsOf(q).map((p) => p[0] || "").join("  +  ");
+      case "pin": return q.place || "";
+      case "number": return `${q.answer}${q.unit ? " " + q.unit : ""}`;
+      case "about": { const t = aboutAnswer(si); return t === null ? "" : q.options[t]; }
+    }
+    return "";
+  }
 
   function aboutTarget(si) {
     const q = qOf(step(si));
@@ -100,9 +132,17 @@
     return playerIds().find((id) => Q.norm(S.players[id].name) === want) || null;
   }
   function aboutAnswer(si) {
+    const q = qOf(step(si));
+    if (fixedAbout(q)) return q.answer;
     const t = aboutTarget(si);
     const a = t && S.ans[si]?.[t];
     return a ? a.a : null;
+  }
+  // which players answer this question
+  function answerers(si) {
+    const q = qOf(step(si));
+    if (fixedAbout(q)) { const t = aboutTarget(si); return playerIds().filter((id) => id !== t); }
+    return playerIds();
   }
 
   // =====================================================================
@@ -117,30 +157,51 @@
     });
     return c / parts.length;
   }
-  function frac(si, id) { // 0..1 how right this answer is (choice/text/about)
+  function frac(si, id) { // 0..1, how right
     const q = qOf(step(si));
     const ov = S.ov[si]?.[id];
     if (ov !== undefined) return ov ? 1 : 0;
     const a = S.ans[si]?.[id];
     if (!a || !q) return 0;
-    if (q.type === "choice") return a.a === q.answer ? 1 : 0;
-    if (q.type === "text") return textFrac(q, a.a);
-    if (q.type === "about") { const t = aboutAnswer(si); return t !== null && id !== aboutTarget(si) && a.a === t ? 1 : 0; }
+    switch (q.type) {
+      case "choice": return a.a === q.answer ? 1 : 0;
+      case "text": return textFrac(q, a.a);
+      case "about": { const t = aboutAnswer(si); return t !== null && id !== aboutTarget(si) && a.a === t ? 1 : 0; }
+      case "match": { const left = S.shuf[si].left; return a.a.filter((k, r) => k === left[r]).length / left.length; }
+      case "order": return a.a.filter((k, pos) => k === pos).length / a.a.length;
+    }
     return 0;
   }
-  function voteCounts(si) {
+  function choiceCounts(si) {
     const c = {};
     Object.values(S.ans[si] || {}).forEach((a) => { c[a.a] = (c[a.a] || 0) + 1; });
     return c;
   }
-  function voteTop(si) {
-    const c = voteCounts(si), max = Math.max(0, ...Object.values(c));
-    return max ? Object.keys(c).filter((k) => c[k] === max) : [];
+  function topChoices(si) {
+    const c = choiceCounts(si), max = Math.max(0, ...Object.values(c));
+    return max ? Object.keys(c).filter((k) => c[k] === max).map((k) => (/^\d+$/.test(k) ? +k : k)) : [];
   }
   function funnyVotes(si) {
     const c = {};
     Object.entries(S.votes[si] || {}).forEach(([voter, author]) => { if (voter !== author) c[author] = (c[author] || 0) + 1; });
     return c;
+  }
+  function numberPlaces(si) {
+    const q = qOf(step(si)), ans = S.ans[si] || {};
+    const list = Object.entries(ans).map(([id, a]) => ({ id, d: Math.abs(a.a - q.answer) })).sort((a, b) => a.d - b.d);
+    const places = {};
+    list.forEach((x, i) => { places[x.id] = i > 0 && x.d === list[i - 1].d ? places[list[i - 1].id] : i + 1; });
+    return { places, N: list.length };
+  }
+  function whoWroteScore(si, id) {
+    let s = 0;
+    const order = S.gorder[si] || [], g = S.guess[si] || {};
+    order.forEach((author, gi) => {
+      const guesses = g[gi] || {};
+      if (guesses[id] === author) s += 200; // spotted the author
+      if (author === id) s += 100 * Object.values(guesses).filter((k) => k !== id).length; // fooled people
+    });
+    return s;
   }
   const pinKm = (q, a) => Q.km(a, [q.lat, q.lon]);
 
@@ -151,9 +212,12 @@
     if (st.k !== "q") return 0;
     const q = qOf(st), a = S.ans[si]?.[id];
     switch (q.type) {
-      case "pin": return a ? Math.round(1000 * Math.max(0, 1 - pinKm(q, a.a) / 3000)) : 0;
-      case "vote": return a && voteTop(si).includes(a.a) ? 500 : 0;
+      case "pin": return a ? Math.round(1000 * Math.max(0, 1 - pinKm(q, a.a) / (q.range || 3000))) : 0;
+      case "vote": case "poll": case "faceoff": return a && topChoices(si).includes(a.a) ? 500 : 0;
       case "funny": return 250 * (funnyVotes(si)[id] || 0);
+      case "whowrote": return whoWroteScore(si, id);
+      case "number": { if (!a) return 0; const { places, N } = numberPlaces(si); return placePts(N, places[id]); }
+      case "match": case "order": return Math.round(1000 * frac(si, id));
       case "about":
         if (id === aboutTarget(si)) {
           const t = aboutAnswer(si);
@@ -185,6 +249,10 @@
   // =====================================================================
   //  What the phones are told
   // =====================================================================
+  function optionsFor(q, si) {
+    if (q.type === "faceoff") return (S.face[si] || []).map(nameOf);
+    return q.options || null;
+  }
   function publicState() {
     const st = step();
     const s = { room: S.room, title: QZ.title, phase: S.phase, si: S.si, players: standings() };
@@ -194,24 +262,44 @@
       s.round = { n: st.r + 1, of: QZ.rounds.length, title: R.title, subtitle: R.subtitle || "" };
     }
     if (st.k === "q") {
-      const q = qOf(st);
+      const q = qOf(st), si = S.si;
       s.qn = st.i + 1;
       s.qof = QZ.rounds[st.r].questions.length;
-      if (["question", "voting", "reveal"].includes(S.phase)) {
+      if (["question", "voting", "guess", "reveal"].includes(S.phase)) {
         s.q = {
-          type: q.type, q: q.q, options: q.options || null, image: q.image || null, hat: q.hat || null,
+          type: q.type, q: q.q, options: optionsFor(q, si), image: q.image || null, hat: q.hat || null,
           time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1,
           view: q.type === "pin" ? q.view || "world" : null, person: q.person || null,
-          target: q.type === "about" ? aboutTarget(S.si) : null, audio: !!q.audio,
+          target: isAbout(q) ? aboutTarget(si) : null, fixed: fixedAbout(q), audio: !!q.audio, unit: q.unit || "",
+          faceIds: q.type === "faceoff" ? S.face[si] : null,
         };
-        s.answered = Object.keys(S.ans[S.si] || {});
+        if (q.type === "match") {
+          s.q.left = S.shuf[si].left.map((k) => ({ k, label: q.pairs[k][1] }));
+          s.q.right = S.shuf[si].right.map((k) => ({ k, label: pairName(q.pairs[k]), image: q.pairs[k][2] || null }));
+        }
+        if (q.type === "order") {
+          s.q.items = S.shuf[si].items.map((k) => ({ k, label: q.items[k] }));
+          s.q.top = q.top || "Top"; s.q.bottom = q.bottom || "Bottom";
+        }
+        s.answered = Object.keys(S.ans[si] || {});
       }
       if (S.phase === "question") s.remaining = Math.max(0, S.endsAt - Date.now());
       if (S.phase === "voting") {
         s.remaining = Math.max(0, S.voteEndsAt - Date.now());
         s.q.voteTime = q.voteTime || 30;
-        s.entries = (S.order[S.si] || []).map((aid) => ({ k: aid, text: S.ans[S.si][aid]?.a || "" }));
-        s.voted = Object.keys(S.votes[S.si] || {});
+        s.entries = (S.order[si] || []).map((aid) => ({ k: aid, text: S.ans[si][aid]?.a || "" }));
+        s.voted = Object.keys(S.votes[si] || {});
+      }
+      if (S.phase === "guess") {
+        const author = S.gorder[si][S.gi];
+        const guesses = S.guess[si]?.[S.gi] || {};
+        s.guess = {
+          gi: S.gi, of: S.gorder[si].length, text: S.ans[si][author].a, stage: S.gstage,
+          time: q.guessTime || 15, remaining: Math.max(0, S.gEnds - Date.now()),
+          guessed: Object.keys(guesses),
+        };
+        // the author isn't sent until it's revealed (phones spot their own answer by its text)
+        if (S.gstage === "shown") { s.guess.author = author; s.guess.right = Object.keys(guesses).filter((v) => guesses[v] === author); }
       }
       if (S.phase === "reveal") s.reveal = revealData();
     }
@@ -226,15 +314,21 @@
       const a = ans[id];
       r.results[id] = { answered: !!a, frac: frac(si, id), pts: pts(si, id) };
       if (q.type === "pin" && a) r.results[id].km = Math.round(pinKm(q, a.a));
+      if (q.type === "number" && a) r.results[id].guess = a.a;
     }
     if (q.type === "choice") r.answer = q.answer;
     if (q.type === "pin") Object.assign(r, { lat: q.lat, lon: q.lon });
-    if (q.type === "vote") { r.counts = voteCounts(si); r.top = voteTop(si); }
+    if (["vote", "poll", "faceoff"].includes(q.type)) {
+      r.counts = choiceCounts(si); r.top = topChoices(si);
+      r.topText = r.top.map((k) => (q.type === "vote" ? nameOf(k) : optionsFor(q, si)[k])).join(" & ");
+    }
     if (q.type === "funny") {
       const v = funnyVotes(si);
       r.entries = Object.keys(ans).map((id) => ({ id, text: ans[id].a, votes: v[id] || 0 })).sort((a, b) => b.votes - a.votes);
     }
-    if (q.type === "about") {
+    if (q.type === "match") r.answerText = q.pairs.map((p) => `${pairName(p)} → ${p[1]}`).join(" · ");
+    if (q.type === "order") r.answerText = q.items.join(" → ");
+    if (isAbout(q)) {
       const t = aboutAnswer(si);
       r.answer = t;
       r.answerText = t === null ? `${q.person} didn't answer!` : q.options[t];
@@ -249,7 +343,7 @@
   let conn = null;
   function connect() {
     if (conn) conn.close();
-    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, vote: onVote, chres: onChres, hello: broadcast }, (status) => {
+    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, vote: onVote, guess: onGuess, chres: onChres, hello: broadcast }, (status) => {
       $conn.className = "conn " + (status === "SUBSCRIBED" ? "ok" : "bad");
       $conn.textContent = status === "SUBSCRIBED" ? "Live" : "Reconnecting…";
       if (status === "SUBSCRIBED") broadcast();
@@ -271,15 +365,22 @@
     broadcast();
   }
 
+  const isPerm = (a, n) => Array.isArray(a) && a.length === n && new Set(a).size === n && a.every((k) => Number.isInteger(k) && k >= 0 && k < n);
+
   function onAnswer({ id, si, a }) {
     if (S.phase !== "question" || si !== S.si || !S.players[id]) return;
     const bucket = (S.ans[si] ||= {});
     if (bucket[id]) return broadcast(); // first answer counts
     const q = curQ();
+    if (fixedAbout(q) && id === aboutTarget(si)) return;
     switch (q.type) {
-      case "choice": case "about":
+      case "choice": case "about": case "poll":
         a = Number(a);
         if (!Number.isInteger(a) || a < 0 || a >= q.options.length) return;
+        break;
+      case "faceoff":
+        a = Number(a);
+        if (!Number.isInteger(a) || a < 0 || a >= (S.face[si] || []).length) return;
         break;
       case "text": {
         const n = partsOf(q).length;
@@ -287,7 +388,7 @@
         if (!a.some(Boolean)) return;
         break;
       }
-      case "funny":
+      case "funny": case "whowrote":
         a = String(a || "").trim().slice(0, 140);
         if (!a) return;
         break;
@@ -298,12 +399,24 @@
         if (!Array.isArray(a) || a.length !== 2 || !a.every((x) => Number.isFinite(+x))) return;
         a = [Math.max(-90, Math.min(90, +a[0])), ((+a[1] + 540) % 360) - 180];
         break;
+      case "number":
+        a = Number(a);
+        if (!Number.isFinite(a)) return;
+        break;
+      case "match":
+        a = (a || []).map(Number);
+        if (!isPerm(a, q.pairs.length)) return;
+        break;
+      case "order":
+        a = (a || []).map(Number);
+        if (!isPerm(a, q.items.length)) return;
+        break;
       default: return;
     }
     const t = Math.max(0, Math.min(1, (S.endsAt - Date.now()) / (qTime(step()) * 1000)));
     bucket[id] = { a, t };
     save(); render(); broadcast();
-    if (Object.keys(bucket).length >= playerCount()) {
+    if (answerers(si).every((pid) => bucket[pid])) {
       setTimeout(() => { if (S.phase === "question" && S.si === si) endQuestion(); }, 1200);
     }
   }
@@ -316,6 +429,19 @@
     save(); render(); broadcast();
     if (Object.keys(v).length >= playerCount()) {
       setTimeout(() => { if (S.phase === "voting" && S.si === si) reveal(); }, 1200);
+    }
+  }
+
+  function onGuess({ id, si, gi, k }) {
+    if (S.phase !== "guess" || si !== S.si || gi !== S.gi || S.gstage !== "guessing") return;
+    const author = S.gorder[si][gi];
+    if (!S.players[id] || id === author || !S.players[k]) return;
+    const g = ((S.guess[si] ||= {})[gi] ||= {});
+    if (g[id]) return broadcast();
+    g[id] = k;
+    save(); render(); broadcast();
+    if (playerIds().filter((p) => p !== author).every((p) => g[p])) {
+      setTimeout(() => { if (S.phase === "guess" && S.gi === gi && S.gstage === "guessing") showAuthor(); }, 900);
     }
   }
 
@@ -334,10 +460,16 @@
     if (!st) { S.phase = "final"; save(); render(); broadcast(); return; }
     if (st.k === "round") S.phase = "round";
     else if (st.k === "q") {
+      const q = curQ(), si = S.si;
       S.phase = "question";
-      S.ans[S.si] = {};
+      S.ans[si] = {};
+      if (q.type === "match") {
+        const idx = q.pairs.map((_, i) => i);
+        S.shuf[si] = { left: shuffle([...idx]), right: shuffle([...idx]) };
+      }
+      if (q.type === "order") S.shuf[si] = { items: shuffle(q.items.map((_, i) => i)) };
+      if (q.type === "faceoff") S.face[si] = shuffle(playerIds()).slice(0, 2);
       S.endsAt = Date.now() + qTime(st) * 1000;
-      const q = curQ();
       if (q.audio) Music.play(q.audio);
     } else if (st.k === "ch") {
       S.phase = "challenge";
@@ -348,20 +480,32 @@
     save(); render(); broadcast();
   }
   function endQuestion() {
-    const q = curQ();
-    if (q.type === "funny") {
-      const authors = Object.keys(S.ans[S.si] || {});
-      if (authors.length >= 2) {
-        S.order[S.si] = shuffle(authors);
-        S.phase = "voting";
-        S.voteEndsAt = Date.now() + (q.voteTime || 30) * 1000;
-        S.votes[S.si] = {};
-        save(); render(); broadcast();
-        return;
-      }
+    const q = curQ(), si = S.si;
+    const authors = Object.keys(S.ans[si] || {});
+    if (q.type === "funny" && authors.length >= 2) {
+      S.order[si] = shuffle(authors);
+      S.phase = "voting";
+      S.voteEndsAt = Date.now() + (q.voteTime || 30) * 1000;
+      S.votes[si] = {};
+      save(); render(); broadcast();
+      return;
+    }
+    if (q.type === "whowrote" && authors.length >= 2) {
+      S.gorder[si] = shuffle(authors);
+      S.guess[si] = {};
+      S.phase = "guess";
+      startGuess(0);
+      return;
     }
     reveal();
   }
+  function startGuess(gi) {
+    S.gi = gi;
+    S.gstage = "guessing";
+    S.gEnds = Date.now() + (curQ().guessTime || 15) * 1000;
+    save(); render(); broadcast();
+  }
+  function showAuthor() { S.gstage = "shown"; save(); render(); broadcast(); }
   function reveal() {
     S.phase = "reveal";
     const q = curQ();
@@ -369,7 +513,6 @@
     save(); render(); broadcast();
   }
   function afterStep() {
-    // leaderboard at the end of each round and after each challenge
     const next = step(S.si + 1);
     if (!next || next.k === "round" || step().k === "ch") { S.phase = "board"; Music.stop(); save(); render(); broadcast(); }
     else advance();
@@ -401,18 +544,18 @@
   let chTimer = null;
 
   function publicCh() {
-    const cs = curCh(), c = chOf(step());
+    const cs = curCh(), c = chOf(step()), def = chDef(c);
     return {
-      type: cs.type, title: chTitle(c), how: chHow(c), button: c.button || "", needs: chDef(c).needs || null,
-      elim: !!chDef(c).elim, stage: cs.stage, round: cs.round, token: cs.token, delay: cs.delay || 0,
-      elapsed: cs.stage === "run" ? Date.now() - cs.startAt : 0,
+      type: def.judge ? "task" : cs.type, title: chTitle(c), how: chHow(c), button: c.button || "", race: !!c.race,
+      needs: def.needs || null, judge: !!def.judge, stage: cs.stage, round: cs.round, token: cs.token, delay: cs.delay || 0,
+      elapsed: cs.stage === "run" ? Date.now() - cs.startAt : 0, time: c.time || 0,
       alive: cs.alive, entrants: cs.entrants, res: cs.res, lastOut: cs.lastOut || [],
       ranking: cs.ranking || null,
     };
   }
 
   function runRound() {
-    const cs = curCh();
+    const cs = curCh(), def = chDef(chOf(step()));
     cs.round++;
     cs.stage = "run";
     cs.token = Math.random().toString(36).slice(2, 10);
@@ -422,7 +565,7 @@
     cs.delay = cs.type === "reaction" ? 2000 + Math.floor(Math.random() * 4000) : 0;
     cs.startAt = Date.now();
     clearTimeout(chTimer);
-    const to = CH[cs.type]?.timeout(cs) || 0;
+    const to = def.timeout ? def.timeout(cs) : 0;
     if (to) chTimer = setTimeout(() => endRound(cs.token), to);
     save(); render(); broadcast();
   }
@@ -431,107 +574,72 @@
     const cs = curCh();
     if (S.phase !== "challenge" || !cs || cs.stage !== "run" || token !== cs.token) return;
     if (!cs.alive.includes(id) || cs.res[id] !== undefined) return broadcast();
+    const def = chDef(chOf(step()));
     v = Number(v);
     if (!Number.isFinite(v)) return;
-    if (cs.type === "fetch") v = ++cs.counter;
+    if (def.judge) v = ++cs.counter; // finishing order
     if (cs.type === "reaction" && v !== -1) v = Math.max(80, Math.min(5000, Math.round(v))); // under 80ms is a guess
     if (cs.type === "tapfrenzy") v = Math.max(0, Math.min(150, Math.round(v)));
     cs.res[id] = v;
     save(); render(); broadcast();
-    if (cs.alive.every((pid) => cs.res[pid] !== undefined)) {
-      setTimeout(() => endRound(cs.token), cs.type === "fetch" ? 800 : 600);
-    }
-  }
-
-  function placesToPoints(cs, places) { // places: {id: place}
-    const N = cs.entrants.length;
-    cs.points = {};
-    for (const [id, p] of Object.entries(places)) {
-      cs.points[id] = N <= 1 ? 1000 : Math.round((1000 * (N - p)) / (N - 1));
-    }
+    if (!def.judge && cs.alive.every((pid) => cs.res[pid] !== undefined)) setTimeout(() => endRound(cs.token), 600);
   }
 
   function endRound(token) {
     const cs = curCh();
     if (!cs || cs.token !== token || cs.stage !== "run") return;
     clearTimeout(chTimer);
-    const def = CH[cs.type] || CH.fetch;
-    const val = (id) => cs.res[id];
+    const def = chDef(chOf(step()));
 
-    if (def.elim) {
-      const alive = cs.alive;
-      let out = [];
-      if (cs.type === "reaction") {
-        const early = alive.filter((id) => val(id) === -1);
-        const none = alive.filter((id) => val(id) === undefined);
-        if (early.length && early.length < alive.length) out = early;
-        else if (!early.length && none.length && none.length < alive.length) out = none;
-        else if (!early.length && !none.length) {
-          const worst = Math.max(...alive.map(val));
-          out = alive.filter((id) => val(id) === worst);
-        }
-      } else {
-        const v = (id) => val(id) ?? 0;
-        const worst = Math.min(...alive.map(v));
-        out = alive.filter((id) => v(id) === worst);
-      }
-      if (out.length >= alive.length) out = []; // everyone tied: replay the round
-      cs.lastOut = out;
-      if (out.length) cs.out.push(out);
-      cs.alive = alive.filter((id) => !out.includes(id));
-      if (cs.alive.length <= 1) {
-        const places = {};
-        cs.alive.forEach((id) => { places[id] = 1; });
-        let remaining = cs.alive.length;
-        for (let g = cs.out.length - 1; g >= 0; g--) {
-          cs.out[g].forEach((id) => { places[id] = remaining + 1; });
-          remaining += cs.out[g].length;
-        }
-        finishCh(places);
-      } else {
-        cs.stage = "roundover";
-      }
-    } else {
-      // single round, ranked
-      const score = (id) => {
-        const v = val(id);
-        if (v === undefined) return null;
-        if (cs.type === "stopclock") return -Math.abs(v - 10000);
-        if (cs.type === "fetch") return -v;
-        return v; // shake, shout: higher is better
-      };
-      const done = cs.entrants.filter((id) => score(id) !== null).sort((a, b) => score(b) - score(a));
-      const places = {};
-      done.forEach((id, i) => { places[id] = i > 0 && score(id) === score(done[i - 1]) ? places[done[i - 1]] : i + 1; });
-      cs.entrants.filter((id) => score(id) === null).forEach((id) => { places[id] = cs.entrants.length; });
-      finishCh(places);
+    if (def.judge) {
+      // host puts everyone in order; start with whoever pressed "done" first
+      const pressed = Object.keys(cs.res).sort((a, b) => cs.res[a] - cs.res[b]);
+      cs.order = [...pressed, ...cs.entrants.filter((id) => !pressed.includes(id) && S.players[id])];
+      cs.stage = "judge";
+      save(); render(); broadcast();
+      return;
     }
+
+    const alive = cs.alive;
+    const sc = (id) => (cs.res[id] === undefined ? -Infinity : def.score(cs.res[id]));
+    const worst = Math.min(...alive.map(sc));
+    let out = alive.filter((id) => sc(id) === worst);
+    if (out.length >= alive.length) out = []; // everyone tied: replay the round
+    cs.lastOut = out;
+    if (out.length) cs.out.push(out);
+    cs.alive = alive.filter((id) => !out.includes(id));
+    if (cs.alive.length <= 1) {
+      const places = {};
+      cs.alive.forEach((id) => { places[id] = 1; });
+      let remaining = cs.alive.length;
+      for (let g = cs.out.length - 1; g >= 0; g--) {
+        cs.out[g].forEach((id) => { places[id] = remaining + 1; });
+        remaining += cs.out[g].length;
+      }
+      finishCh(places);
+    } else {
+      cs.stage = "roundover";
+    }
+    save(); render(); broadcast();
+  }
+
+  function lockRanking() {
+    const cs = curCh();
+    const places = {};
+    cs.order.forEach((id, i) => { places[id] = i + 1; });
+    finishCh(places);
     save(); render(); broadcast();
   }
 
   function finishCh(places) {
     const cs = curCh();
     cs.stage = "done";
-    placesToPoints(cs, places);
+    const N = cs.entrants.length;
+    cs.points = {};
+    for (const [id, p] of Object.entries(places)) cs.points[id] = placePts(N, p);
     cs.ranking = Object.entries(places)
       .map(([id, place]) => ({ id, place, pts: cs.points[id], v: cs.res[id] }))
       .sort((a, b) => a.place - b.place);
-    cs.places = places;
-  }
-
-  function disqualify(id) { // fetch: host says "that's not a sock"
-    const cs = curCh();
-    if (!cs || cs.type !== "fetch") return;
-    delete cs.res[id];
-    if (cs.stage === "done") {
-      // recompute
-      const order = Object.entries(cs.res).sort((a, b) => a[1] - b[1]).map(([pid]) => pid);
-      const places = {};
-      order.forEach((pid, i) => { places[pid] = i + 1; });
-      cs.entrants.filter((pid) => !order.includes(pid)).forEach((pid) => { places[pid] = cs.entrants.length; });
-      finishCh(places);
-    }
-    save(); render(); broadcast();
   }
 
   function fmtVal(type, v) {
@@ -541,10 +649,9 @@
       case "tapfrenzy": return `${v} taps`;
       case "shake": return `${v} power`;
       case "stopclock": return `${(v / 1000).toFixed(2)} s`;
-      case "shout": return `${v} dB-ish`;
-      case "fetch": return Q.ord(v);
+      case "shout": return `${v} loudness`;
     }
-    return String(v);
+    return `done ${Q.ord(v)}`;
   }
 
   // =====================================================================
@@ -579,7 +686,7 @@
   // =====================================================================
   const Music = (() => {
     const DB = "quizMusic";
-    let files = {}; // name -> Blob
+    let files = {};
     const buffers = {};
     let playing = [];
     let lastSpec = null;
@@ -596,8 +703,7 @@
       try {
         const db = await idb();
         await new Promise((res) => {
-          const tx = db.transaction("files", "readonly"), st = tx.objectStore("files");
-          const req = st.openCursor();
+          const req = db.transaction("files", "readonly").objectStore("files").openCursor();
           req.onsuccess = () => { const c = req.result; if (c) { files[c.key] = c.value; c.continue(); } else res(); };
           req.onerror = () => res();
         });
@@ -660,7 +766,7 @@
         let length = s.length ?? (isIntro ? 1.5 : 12);
         if (plain) length = Math.max(length, 12);
         length = Math.min(length, b.duration - start);
-        let src = c.createBufferSource();
+        const src = c.createBufferSource();
         let offset = start;
         if (effect === "reverse") {
           const sr = b.sampleRate, from = Math.floor(start * sr), n = Math.floor(length * sr);
@@ -670,9 +776,7 @@
             for (let i = 0; i < n; i++) out[i] = d[from + n - 1 - i] || 0;
           }
           src.buffer = rb; offset = 0;
-        } else {
-          src.buffer = b;
-        }
+        } else src.buffer = b;
         const rate = effect === "chipmunk" ? 1.75 : effect === "slow" ? 0.6 : 1;
         src.playbackRate.value = rate;
         const g = c.createGain();
@@ -699,7 +803,6 @@
   //  Rendering
   // =====================================================================
   const joinUrl = () => new URL("./", location.href).href + "?room=" + S.room;
-  const isHuman = (q) => q.type !== "vote" && q.type !== "funny";
 
   function header() {
     const st = step();
@@ -713,16 +816,44 @@
   function musicPanel() {
     const need = Music.needed();
     if (!need.length) return "";
-    const found = need.filter((s) => Music.fileFor(s));
     const missing = need.filter((s) => !Music.fileFor(s));
     return `<details class="music" ${missing.length ? "open" : ""}>
-      <summary>🎵 Song files: ${found.length} of ${need.length} found</summary>
-      <p class="muted small">Choose your audio files (you can select a whole bunch at once). They stay on this laptop and nothing is uploaded.
+      <summary>🎵 Song files: ${need.length - missing.length} of ${need.length} found</summary>
+      <p class="muted small">Choose your audio files (select a whole bunch at once). They stay on this laptop and nothing is uploaded.
       A file counts if its name contains the song name.</p>
       <label class="btn ghost small-btn">Choose song files<input id="musicfiles" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac" multiple hidden></label>
       ${Music.has() ? `<button id="musicclear" class="link">forget files</button>` : ""}
       ${missing.length ? `<p class="small">Missing: ${missing.map((m) => `<span class="miss">${esc(m)}</span>`).join(" ")}</p>` : `<p class="small ok">All songs ready ✓</p>`}
     </details>`;
+  }
+
+  const optGrid = (opts) => `<div class="opts n${opts.length}">${opts.map((o, i) => `<div class="opt o${i}"><b>${L[i]}</b>${esc(o)}</div>`).join("")}</div>`;
+
+  function questionBody(q) {
+    const si = S.si;
+    switch (q.type) {
+      case "choice": return optGrid(q.options);
+      case "about": return `<p class="typehint">${q.fixed || fixedAbout(q) ? `${esc(q.person)} answered this before the quiz. Guess what she said!` : `${esc(q.person)}: pick your honest answer. Everyone else: guess what ${esc(q.person)} picked!`}</p>${optGrid(q.options)}`;
+      case "poll": return `<p class="typehint">Score if you side with the majority</p>${optGrid(q.options)}`;
+      case "faceoff": {
+        const [a, b] = (S.face[si] || []).map(nameOf);
+        return `<div class="faceoff"><div class="fo o0">${esc(a || "?")}</div><div class="vs">VS</div><div class="fo o1">${esc(b || "?")}</div></div><p class="typehint">Vote on your phone. Score if you side with the majority.</p>`;
+      }
+      case "pin": return `<div class="mapwrap">${Q.mapSvg(q.view || "world")}</div><p class="typehint">Drop your pin on your phone</p>`;
+      case "vote": return `<p class="typehint">Vote on your phone 🗳️</p>`;
+      case "funny": return `<p class="typehint">Type your funniest answer on your phone ✍️</p>`;
+      case "whowrote": return `<p class="typehint">Type your answer on your phone. It'll be shown anonymously, then everyone guesses who wrote it 🕵️</p>`;
+      case "number": return `<p class="typehint">Type a number on your phone. Closest wins${q.unit ? ` (in ${esc(q.unit)})` : ""}</p>`;
+      case "match": {
+        const sh = S.shuf[si];
+        return `<div class="matchgrid host"><div class="mcol">${sh.left.map((k) => `<div class="mcell left">${esc(q.pairs[k][1])}</div>`).join("")}</div>
+          <div class="mcol">${sh.right.map((k) => `<div class="mcell right">${esc(pairName(q.pairs[k]))}</div>`).join("")}</div></div>
+          <p class="typehint">Drag the names on your phone to line them up</p>`;
+      }
+      case "order": return `<div class="orderlist host">${S.shuf[si].items.map((k) => `<div class="mcell">${esc(q.items[k])}</div>`).join("")}</div>
+          <p class="typehint">Drag them into order on your phone: <b>${esc(q.top || "Top")}</b> at the top, <b>${esc(q.bottom || "Bottom")}</b> at the bottom</p>`;
+    }
+    return `<p class="typehint">Type your answer on your phone</p>`;
   }
 
   function render() {
@@ -761,26 +892,17 @@
         <div class="actions"><button id="primary" class="btn big">Let's go</button></div></div>`;
     } else if (S.phase === "question") {
       const answered = Object.keys(S.ans[S.si] || {}).length;
-      let body = "";
-      if (q.type === "choice") body = `<div class="opts n${q.options.length}">${q.options.map((o, i) => `<div class="opt o${i}"><b>${L[i]}</b>${esc(o)}</div>`).join("")}</div>`;
-      else if (q.type === "about") body = `<p class="typehint">${esc(q.person)}: pick your honest answer. Everyone else: guess what ${esc(q.person)} picked!</p>
-        <div class="opts n${q.options.length}">${q.options.map((o, i) => `<div class="opt o${i}"><b>${L[i]}</b>${esc(o)}</div>`).join("")}</div>`;
-      else if (q.type === "pin") body = `<div class="mapwrap">${Q.mapSvg(q.view || "world")}</div><p class="typehint">Drop your pin on your phone</p>`;
-      else if (q.type === "vote") body = `<p class="typehint">Vote on your phone 🗳️</p>`;
-      else if (q.type === "funny") body = `<p class="typehint">Type your funniest answer on your phone ✍️</p>`;
-      else body = `<p class="typehint">Type your answer on your phone</p>`;
-      const audioBtns = q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : "";
       const missingAudio = q.audio && (Array.isArray(q.audio) ? q.audio : [q.audio]).some((a) => !Music.fileFor(a.song));
       html = `${header()}
         <div class="timer" id="timer"></div>
         <h1 class="question">${esc(q.q)}</h1>
-        ${missingAudio ? `<p class="warn">⚠️ Song file not loaded. Go back to the lobby screen and choose song files.</p>` : ""}
+        ${missingAudio ? `<p class="warn">⚠️ Song file not loaded. Start a new game and choose the song files on the start screen.</p>` : ""}
         ${Q.picture(q)}
-        ${body}
+        ${questionBody(q)}
         <div class="actions">
-          <span class="count">${answered} / ${playerCount()} answered</span>
-          ${audioBtns}
-          <button id="primary" class="btn">${q.type === "funny" ? "Start voting" : "Reveal answer"}</button>
+          <span class="count">${answered} / ${answerers(S.si).length} answered</span>
+          ${q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
+          <button id="primary" class="btn">${q.type === "funny" ? "Start voting" : q.type === "whowrote" ? "Start guessing" : "Reveal answer"}</button>
         </div>`;
     } else if (S.phase === "voting") {
       const order = S.order[S.si] || [];
@@ -788,12 +910,26 @@
       html = `${header()}
         <div class="timer" id="timer"></div>
         <h1 class="question small">${esc(q.q)}</h1>
+        ${Q.picture(q)}
         <p class="typehint">Vote for the funniest on your phone (not your own!)</p>
         <div class="entries">${order.map((aid, i) => `<div class="entry"><b>${i + 1}</b>${esc(S.ans[S.si][aid].a)}</div>`).join("")}</div>
         <div class="actions"><span class="count">${voted} / ${playerCount()} voted</span>
         <button id="primary" class="btn">Reveal votes</button></div>`;
+    } else if (S.phase === "guess") {
+      const author = S.gorder[S.si][S.gi], g = S.guess[S.si]?.[S.gi] || {};
+      const n = S.gorder[S.si].length;
+      const shown = S.gstage === "shown";
+      const right = Object.keys(g).filter((v) => g[v] === author);
+      html = `${header()}
+        ${shown ? "" : `<div class="timer" id="timer"></div>`}
+        <p class="sub">${esc(q.q)} · ${S.gi + 1} of ${n}</p>
+        <div class="bigquote">“${esc(S.ans[S.si][author].a)}”</div>
+        ${shown ? `<p class="answer">Written by <b>${esc(nameOf(author))}</b></p>
+          <p class="center-text">${right.length ? `Spotted by ${esc(right.map(nameOf).join(", "))}` : `Nobody guessed it! ${esc(nameOf(author))} fooled everyone 😈`}</p>`
+          : `<p class="typehint">Who wrote this? Guess on your phone</p><p class="count center-text">${Object.keys(g).length} / ${playerCount() - 1} guessed</p>`}
+        <div class="actions"><button id="primary" class="btn">${shown ? (S.gi + 1 < n ? "Next one" : "Show scores") : "Reveal who wrote it"}</button></div>`;
     } else if (S.phase === "reveal") {
-      html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${Q.picture(q)}${revealBody(q)}
+      html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${q.type === "pin" ? "" : Q.picture(q)}${revealBody(q)}
         <div class="actions">${q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
         <button id="primary" class="btn">${nextLabel()}</button></div>`;
     } else if (S.phase === "challenge") {
@@ -816,6 +952,8 @@
     }
 
     $app.innerHTML = html;
+    const judge = document.getElementById("judgelist");
+    if (judge) Q.sortable(judge, (keys) => { curCh().order = keys; save(); });
     tick();
   }
 
@@ -828,47 +966,77 @@
 
   function revealBody(q) {
     const si = S.si, ans = S.ans[si] || {};
-    if (q.type === "choice" || q.type === "about") {
-      const right = q.type === "choice" ? q.answer : aboutAnswer(si);
-      const counts = q.options.map((_, i) => Object.entries(ans).filter(([id, a]) => a.a === i && !(q.type === "about" && id === aboutTarget(si))).length);
+    const countsBars = (opts, right, skip) => {
+      const counts = opts.map((_, i) => Object.entries(ans).filter(([id, a]) => a.a === i && !(skip && id === skip)).length);
       const max = Math.max(1, ...counts);
-      const pre = q.type === "about" ? `<p class="answer">${right === null ? `${esc(q.person)} didn't answer! 🙈` : `${esc(q.person)} picked: <b>${esc(q.options[right])}</b>`}</p>` : "";
-      return pre + `<div class="opts n${q.options.length} revealed">${q.options.map((o, i) => `
-        <div class="opt o${i} ${i === right ? "right" : "wrong"}"><b>${L[i]}</b>${esc(o)}${i === right ? " ✓" : ""}
+      return `<div class="opts n${opts.length} revealed">${opts.map((o, i) => `
+        <div class="opt o${i} ${right.includes(i) ? "right" : "wrong"}"><b>${L[i]}</b>${esc(o)}${right.includes(i) ? " ✓" : ""}
         <span class="bar" style="width:${(counts[i] / max) * 100}%"></span><span class="n">${counts[i]}</span></div>`).join("")}</div>`;
-    }
-    if (q.type === "text") {
-      const rows = Object.entries(S.players).map(([id, p]) => {
-        const a = ans[id], f = frac(si, id);
-        const txt = a ? a.a.filter(Boolean).join(" / ") : "no answer";
-        const cls = !a ? "none" : f === 1 ? "right" : f > 0 ? "half" : "wrong";
-        return `<button class="ans ${cls}" data-toggle="${esc(id)}" ${a ? "" : "disabled"}>
-          <span class="who">${esc(p.name)}</span><span class="what">${esc(txt)}</span><span class="mark">${!a ? "" : f === 1 ? "✓" : f > 0 ? "½" : "✗"}</span></button>`;
-      }).join("");
-      return `<p class="answer">Answer: <b>${esc(answerText(q))}</b></p><div class="answers">${rows}</div>
-        <p class="muted small center-text">Tap an answer to mark it right or wrong</p>`;
-    }
-    if (q.type === "pin") {
-      const marks = Object.entries(ans).map(([id, a]) => ({ lat: a.a[0], lon: a.a[1], kind: "pin", label: nameOf(id) }));
-      marks.push({ lat: q.lat, lon: q.lon, kind: "truth", label: q.place });
-      const list = Object.entries(ans).map(([id, a]) => ({ id, km: pinKm(q, a.a) })).sort((a, b) => a.km - b.km);
-      return `<div class="mapwrap">${Q.mapSvg(q.view || "world", marks)}</div>
-        <ol class="board small">${list.map((x, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(x.id))}</span><span class="muted">${Math.round(x.km).toLocaleString()} km</span><span class="pscore">+${pts(si, x.id)}</span></li>`).join("")}</ol>`;
-    }
-    if (q.type === "vote") {
-      const c = voteCounts(si), top = voteTop(si);
-      const rows = Object.entries(c).sort((a, b) => b[1] - a[1]);
-      return `<p class="answer">${top.length ? `The people have spoken: <b>${esc(top.map(nameOf).join(" & "))}</b>` : "Nobody voted!"}</p>
-        <ol class="board small">${rows.map(([id, n]) => `<li><span class="pname">${esc(nameOf(id))}</span><span class="pscore">${n} vote${n === 1 ? "" : "s"}</span></li>`).join("")}</ol>
-        <p class="muted small center-text">Everyone who voted with the majority gets 500 points</p>`;
-    }
-    if (q.type === "funny") {
-      const v = funnyVotes(si);
-      const rows = Object.keys(ans).sort((a, b) => (v[b] || 0) - (v[a] || 0));
-      return `<div class="entries">${rows.map((id, i) => `<div class="entry ${i === 0 && v[id] ? "winner" : ""}"><b>${v[id] || 0}</b><span>${esc(ans[id].a)}<em>${esc(nameOf(id))}</em></span></div>`).join("")}</div>
-        <p class="muted small center-text">250 points per vote</p>`;
+    };
+    switch (q.type) {
+      case "choice": return countsBars(q.options, [q.answer]);
+      case "about": {
+        const right = aboutAnswer(si);
+        return `<p class="answer">${right === null ? `${esc(q.person)} didn't answer! 🙈` : `${esc(q.person)} said: <b>${esc(q.options[right])}</b>`}</p>${countsBars(q.options, right === null ? [] : [right], aboutTarget(si))}`;
+      }
+      case "poll": return `<p class="answer">The majority says: <b>${esc(topChoices(si).map((k) => q.options[k]).join(" & ") || "nobody voted")}</b></p>${countsBars(q.options, topChoices(si))}`;
+      case "faceoff": {
+        const opts = optionsFor(q, si), top = topChoices(si);
+        return `<p class="answer">${top.length === 1 ? `<b>${esc(opts[top[0]])}</b> wins, obviously` : "It's a draw!"}</p>${countsBars(opts, top)}`;
+      }
+      case "text": {
+        const rows = Object.entries(S.players).map(([id, p]) => {
+          const a = ans[id], f = frac(si, id);
+          const txt = a ? a.a.filter(Boolean).join(" / ") : "no answer";
+          const cls = !a ? "none" : f === 1 ? "right" : f > 0 ? "half" : "wrong";
+          return `<button class="ans ${cls}" data-toggle="${esc(id)}" ${a ? "" : "disabled"}>
+            <span class="who">${esc(p.name)}</span><span class="what">${esc(txt)}</span><span class="mark">${!a ? "" : f === 1 ? "✓" : f > 0 ? "½" : "✗"}</span></button>`;
+        }).join("");
+        return `<p class="answer">Answer: <b>${esc(answerText(q))}</b></p><div class="answers">${rows}</div>
+          <p class="muted small center-text">Tap an answer to mark it right or wrong</p>`;
+      }
+      case "pin": {
+        const marks = Object.entries(ans).map(([id, a]) => ({ lat: a.a[0], lon: a.a[1], kind: "pin", label: nameOf(id) }));
+        marks.push({ lat: q.lat, lon: q.lon, kind: "truth", label: q.place });
+        const list = Object.entries(ans).map(([id, a]) => ({ id, km: pinKm(q, a.a) })).sort((a, b) => a.km - b.km);
+        return `<div class="pinreveal">${Q.safeImg(q.image) ? Q.picture(q) : ""}<div class="mapwrap">${Q.mapSvg(q.view || "world", marks)}</div></div>
+          <p class="answer">It's <b>${esc(q.place)}</b></p>
+          <ol class="board small">${list.map((x, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(x.id))}</span><span class="muted">${Math.round(x.km).toLocaleString()} km</span><span class="pscore">+${pts(si, x.id)}</span></li>`).join("")}</ol>`;
+      }
+      case "number": {
+        const list = Object.entries(ans).map(([id, a]) => ({ id, g: a.a, d: Math.abs(a.a - q.answer) })).sort((a, b) => a.d - b.d);
+        return `<p class="answer">Answer: <b>${esc(answerText(q))}</b></p>
+          <ol class="board small">${list.map((x, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(x.id))}</span><span class="muted">guessed ${esc(x.g)}</span><span class="pscore">+${pts(si, x.id)}</span></li>`).join("")}</ol>`;
+      }
+      case "match": {
+        const rows = q.pairs.map((p, k) => {
+          const n = Object.values(ans).filter((a) => a.a[S.shuf[si].left.indexOf(k)] === k).length;
+          return `<div class="mrow"><span class="mcell left">${esc(p[1])}</span><span class="mcell right">${esc(pairName(p))}</span><span class="muted">${n} got it</span></div>`;
+        }).join("");
+        return `<div class="matchreveal">${rows}</div>${scoreList(si)}`;
+      }
+      case "order": return `<div class="orderlist host"><p class="muted">${esc(q.top || "Top")}</p>${q.items.map((it, i) => `<div class="mcell"><b>${i + 1}</b> ${esc(it)}</div>`).join("")}<p class="muted">${esc(q.bottom || "Bottom")}</p></div>${scoreList(si)}`;
+      case "vote": {
+        const c = choiceCounts(si), top = topChoices(si);
+        const rows = Object.entries(c).sort((a, b) => b[1] - a[1]);
+        return `<p class="answer">${top.length ? `The people have spoken: <b>${esc(top.map(nameOf).join(" & "))}</b>` : "Nobody voted!"}</p>
+          <ol class="board small">${rows.map(([id, n]) => `<li><span class="pname">${esc(nameOf(id))}</span><span class="pscore">${n} vote${n === 1 ? "" : "s"}</span></li>`).join("")}</ol>
+          <p class="muted small center-text">Everyone who voted with the majority gets 500 points</p>`;
+      }
+      case "funny": {
+        const v = funnyVotes(si);
+        const rows = Object.keys(ans).sort((a, b) => (v[b] || 0) - (v[a] || 0));
+        return `<div class="entries">${rows.map((id, i) => `<div class="entry ${i === 0 && v[id] ? "winner" : ""}"><b>${v[id] || 0}</b><span>${esc(ans[id].a)}<em>${esc(nameOf(id))}</em></span></div>`).join("")}</div>
+          <p class="muted small center-text">250 points per vote</p>`;
+      }
+      case "whowrote": return `<p class="muted center-text">200 for each author you spotted · 100 for each person you fooled</p>${scoreList(si)}`;
     }
     return "";
+  }
+
+  function scoreList(si) {
+    const list = playerIds().map((id) => ({ id, p: pts(si, id) })).sort((a, b) => b.p - a.p);
+    return `<ol class="board small">${list.map((x) => `<li><span class="pname">${esc(nameOf(x.id))}</span><span class="pscore">+${x.p}</span></li>`).join("")}</ol>`;
   }
 
   function challengeView() {
@@ -877,24 +1045,35 @@
     const title = `<h1 class="title huge-title">${def.icon} ${esc(chTitle(c))}</h1>`;
     if (cs.stage === "intro") {
       return `${head}${title}<p class="sub">${esc(chHow(c))}</p>
+        ${def.judge ? `<p class="muted center-text">${c.time ? `${c.time} seconds. ` : ""}You'll put everyone in order at the end.</p>` : ""}
         ${def.needs === "mic" ? `<p class="warn">Everyone: tap “Turn on microphone” on your phone now</p>` : ""}
         ${def.needs === "motion" ? `<p class="warn">iPhone users: tap “Turn on motion” on your phone now</p>` : ""}
-        <div class="actions"><button id="primary" class="btn big">${def.elim ? "Start round 1" : "GO!"}</button></div>`;
+        <div class="actions"><button id="primary" class="btn big">${def.judge ? "GO!" : "Start round 1"}</button></div>`;
     }
     const rows = (ids, showOut) => ids.map((id) => {
       const out = showOut && cs.lastOut?.includes(id);
       return `<li class="${out ? "out" : ""}"><span class="pname">${esc(nameOf(id))}</span>
-        ${cs.type === "fetch" && cs.res[id] !== undefined ? `<button class="link" data-dq="${esc(id)}">disqualify</button>` : ""}
         <span class="pscore">${out ? "OUT · " : ""}${fmtVal(cs.type, cs.res[id])}</span></li>`;
     }).join("");
     if (cs.stage === "run") {
+      if (def.judge) {
+        const order = Object.keys(cs.res).sort((a, b) => cs.res[a] - cs.res[b]);
+        return `${head}<h1 class="title">${def.icon} ${esc(chTitle(c))}</h1><p class="go small-go">${esc(c.task || "GO!")}</p>
+          ${c.time ? `<div class="timer" id="tasktimer"></div>` : ""}
+          ${c.race ? `<ol class="board small">${order.map((id, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(id))}</span><span class="pscore">done</span></li>`).join("")}</ol>` : ""}
+          <div class="actions"><button id="primary" class="btn big">Time to judge ⚖️</button></div>`;
+      }
       const done = cs.alive.filter((id) => cs.res[id] !== undefined).length;
-      const order = cs.type === "fetch" ? Object.keys(cs.res).sort((a, b) => cs.res[a] - cs.res[b]) : [];
-      return `${head}${title}${def.elim ? `<p class="sub">Round ${cs.round} · ${cs.alive.length} left</p>` : ""}
-        <p class="go">${cs.type === "fetch" ? esc(c.task || "GO!") : "GO GO GO!"}</p>
-        ${cs.type === "fetch" ? `<ol class="board small">${rows(order, false)}</ol>` : ""}
+      return `${head}${title}<p class="sub">Round ${cs.round} · ${cs.alive.length} left</p>
+        <p class="go">GO GO GO!</p>
         <div class="actions"><span class="count">${done} / ${cs.alive.length} done</span>
-        <button id="primary" class="btn">${cs.type === "fetch" ? "Finish" : "End round"}</button></div>`;
+        <button id="primary" class="btn">End round</button></div>`;
+    }
+    if (cs.stage === "judge") {
+      return `${head}<h1 class="title">${def.icon} ${esc(chTitle(c))}: your verdict</h1>
+        <p class="sub">Drag everyone into order. Best at the top.</p>
+        <ol class="judgelist" id="judgelist">${cs.order.map((id, i) => `<li data-k="${esc(id)}"><span class="grip">⠿</span><span class="pname">${esc(nameOf(id))}</span>${cs.res[id] !== undefined ? `<span class="muted">pressed done ${Q.ord(cs.res[id])}</span>` : ""}</li>`).join("")}</ol>
+        <div class="actions"><button id="primary" class="btn big">Lock in ranking</button></div>`;
     }
     if (cs.stage === "roundover") {
       const sorted = [...cs.alive, ...cs.lastOut];
@@ -905,8 +1084,7 @@
     if (cs.stage === "done") {
       return `${head}${title}<p class="sub">Results</p>
         <ol class="board">${(cs.ranking || []).map((r) => `<li><span class="rank">${r.place}</span><span class="pname">${esc(nameOf(r.id))}</span>
-        ${cs.type === "fetch" && r.v !== undefined ? `<button class="link" data-dq="${esc(r.id)}">disqualify</button>` : ""}
-        <span class="muted">${def.elim ? "" : fmtVal(cs.type, r.v)}</span><span class="pscore">+${r.pts}</span></li>`).join("")}</ol>
+        <span class="pscore">+${r.pts}</span></li>`).join("")}</ol>
         <div class="actions"><button id="primary" class="btn big">Back to the quiz</button></div>`;
     }
     return "";
@@ -924,23 +1102,38 @@
     }).join("")}</ol>`;
   }
 
+  function showTimer(el, left) {
+    if (!el) return;
+    el.textContent = Math.ceil(left / 1000);
+    el.classList.toggle("low", left < 5000);
+  }
   function tick() {
-    const el = document.getElementById("timer");
     if (S.phase === "question") {
       const left = Math.max(0, S.endsAt - Date.now());
-      if (el) { el.textContent = Math.ceil(left / 1000); el.classList.toggle("low", left < 5000); }
+      showTimer(document.getElementById("timer"), left);
       if (left <= 0) endQuestion();
     } else if (S.phase === "voting") {
       const left = Math.max(0, S.voteEndsAt - Date.now());
-      if (el) { el.textContent = Math.ceil(left / 1000); el.classList.toggle("low", left < 5000); }
+      showTimer(document.getElementById("timer"), left);
       if (left <= 0) reveal();
+    } else if (S.phase === "guess" && S.gstage === "guessing") {
+      const left = Math.max(0, S.gEnds - Date.now());
+      showTimer(document.getElementById("timer"), left);
+      if (left <= 0) showAuthor();
+    } else if (S.phase === "challenge") {
+      const el = document.getElementById("tasktimer"), cs = curCh(), c = chOf(step());
+      if (el && c.time) {
+        const left = Math.max(0, cs.startAt + c.time * 1000 - Date.now());
+        if (left > 0) showTimer(el, left); else { el.textContent = "⏰"; el.classList.add("low"); }
+      }
     }
   }
   setInterval(tick, 250);
 
   // If the page was refreshed mid-challenge round, close that round.
   if (S.phase === "challenge" && curCh()?.stage === "run") {
-    const cs = curCh(), to = CH[cs.type]?.timeout(cs) || 0;
+    const cs = curCh(), def = chDef(chOf(step()));
+    const to = def.timeout ? def.timeout(cs) : 0;
     if (to) setTimeout(() => endRound(cs.token), Math.max(0, cs.startAt + to - Date.now()));
   }
 
@@ -953,12 +1146,17 @@
       case "round": return advance();
       case "question": return endQuestion();
       case "voting": return reveal();
+      case "guess":
+        if (S.gstage === "guessing") return showAuthor();
+        if (S.gi + 1 < S.gorder[S.si].length) return startGuess(S.gi + 1);
+        return reveal();
       case "reveal": return afterStep();
       case "board": return leaveBoard();
       case "challenge": {
         const cs = curCh();
         if (cs.stage === "intro" || cs.stage === "roundover") return runRound();
         if (cs.stage === "run") return endRound(cs.token);
+        if (cs.stage === "judge") return lockRanking();
         if (cs.stage === "done") return afterStep();
       }
     }
@@ -970,7 +1168,6 @@
     if (!t || t.disabled) return;
     if (t.dataset.kick) return kick(t.dataset.kick);
     if (t.dataset.toggle) return toggle(t.dataset.toggle);
-    if (t.dataset.dq) return disqualify(t.dataset.dq);
     if (t.id === "primary") return primary();
     if (t.id === "replay") return Music.replay();
     if (t.id === "skip") {

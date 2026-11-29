@@ -135,7 +135,47 @@ window.Q = (() => {
     return `<div class="pic"><div class="picin"><img src="${esc(src)}" alt="">${hat}</div></div>`;
   }
 
+  // ---------- drag to reorder (touch + mouse) ----------
+  // list: element whose children have data-k. onChange(keys) after each drop.
+  function sortable(list, onChange) {
+    let drag = null;
+    const gap = () => parseFloat(getComputedStyle(list).rowGap) || 0;
+    list.addEventListener("pointerdown", (e) => {
+      const it = e.target.closest("[data-k]");
+      if (!it || it.parentElement !== list) return;
+      e.preventDefault();
+      drag = { it, startY: e.clientY, id: e.pointerId };
+      it.setPointerCapture(e.pointerId);
+      it.classList.add("dragging");
+    });
+    function settle(e) {
+      const it = drag.it;
+      const move = () => { it.style.transform = `translateY(${e.clientY - drag.startY}px)`; };
+      move();
+      // keep swapping until the dragged item sits between its neighbours (fast drags jump several rows)
+      for (let guard = 0; guard < 50; guard++) {
+        const r = it.getBoundingClientRect(), mid = r.top + r.height / 2;
+        const next = it.nextElementSibling, prev = it.previousElementSibling;
+        const nr = next && next.getBoundingClientRect(), pr = prev && prev.getBoundingClientRect();
+        if (nr && mid > nr.top + nr.height / 2) { list.insertBefore(next, it); drag.startY += nr.height + gap(); move(); }
+        else if (pr && mid < pr.top + pr.height / 2) { list.insertBefore(it, prev); drag.startY -= pr.height + gap(); move(); }
+        else break;
+      }
+    }
+    list.addEventListener("pointermove", (e) => { if (drag && e.pointerId === drag.id) settle(e); });
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      settle(e);
+      drag.it.style.transform = "";
+      drag.it.classList.remove("dragging");
+      drag = null;
+      onChange([...list.children].map((c) => c.dataset.k));
+    };
+    list.addEventListener("pointerup", end);
+    list.addEventListener("pointercancel", end);
+  }
+
   function ord(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
-  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord };
+  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord, sortable };
 })();

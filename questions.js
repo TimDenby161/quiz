@@ -4,26 +4,28 @@
 //
 //  QUESTION TYPES
 //
-//  Multiple choice  (answer = position of the right option, counting from 0)
-//    { type: "choice", q: "Question?", options: ["A", "B", "C", "D"], answer: 1 }
-//
-//  Typed answer  (lenient: ignores capitals, punctuation, small typos)
-//    { type: "text", q: "Question?", accept: ["Answer", "Other OK spelling"] }
-//  Typed with two answer boxes (e.g. two songs at once):
-//    { type: "text", q: "...", parts: [["Song one"], ["Song two", "alt name"]] }
-//
-//  Drop a pin on the map  (closer = more points)
-//    { type: "pin", q: "Drop a pin on Paris", lat: 48.86, lon: 2.35, place: "Paris", view: "europe" }
-//    view: "world" | "europe" | "usa" | [lonMin, latMin, lonMax, latMax]
-//
-//  Most likely to...  (everyone votes for a player)
-//    { type: "vote", q: "Who is most likely to ...?" }
-//
-//  Funniest answer wins  (everyone types, then phones vote for the funniest)
-//    { type: "funny", q: "Prompt", time: 60, voteTime: 30 }
-//
-//  Guess what someone picked  (that person answers live, everyone guesses)
-//    { type: "about", person: "Ashleigh", q: "Ashleigh's favourite...?", options: [...] }
+//  choice     Multiple choice (answer = position of the right option, from 0)
+//             { type: "choice", q: "...", options: ["A", "B", "C", "D"], answer: 1 }
+//  text       Typed answer (lenient: ignores capitals, punctuation, small typos)
+//             { type: "text", q: "...", accept: ["Answer", "Other OK spelling"] }
+//             Two boxes:  parts: [["Song one"], ["Song two", "alt name"]]
+//  number     Closest guess wins   { type: "number", q: "...", answer: 22, unit: "yards" }
+//  pin        Drop a pin, closer = more points
+//             { type: "pin", q: "...", lat: 48.86, lon: 2.35, place: "Paris", view: "europe", range: 1500 }
+//             view: "world" | "europe" | "usa" | [lonMin, latMin, lonMax, latMax]
+//             range: km away where points hit 0 (default 3000)
+//  match      Drag to line up        { type: "match", q: "...", pairs: [["Name", "Sport"], ...] }
+//             Add a photo to a pair: ["Name", "Sport", "images/name.jpg"]
+//  order      Drag into order        { type: "order", q: "...", items: [first ... last], top: "Smallest", bottom: "Biggest" }
+//  vote       Most likely to…        { type: "vote", q: "Who is most likely to ...?" }
+//  poll       Side with the majority { type: "poll", q: "...", options: ["A", "B"] }
+//  faceoff    Two random players, majority wins   { type: "faceoff", q: "Who would win a ...?" }
+//  funny      Everyone writes, everyone votes for the funniest   { type: "funny", q: "...", time: 60, voteTime: 30 }
+//             Add image: "images/x.jpg" for a "caption this"
+//  whowrote   Everyone writes anonymously, then guesses who wrote each one   { type: "whowrote", q: "...", time: 60 }
+//  about      Guess what someone said   { type: "about", person: "Ashleigh", q: "...", options: [...], answer: 2 }
+//             With an answer: decided in advance (that person sits it out and scores for each correct guess).
+//             Without one: that person picks live on their phone.
 //
 //  EXTRAS (any question)
 //    time: 30                       seconds for this question
@@ -36,8 +38,6 @@
 //       start  = seconds into the song (default 30, or 0 for "intro")
 //       length = seconds to play (default 12, or 1.5 for "intro")
 //       Two songs at once: audio: [ {song: ...}, {song: ...} ]
-//
-//  Physical challenges (bottom of the file) pop up at random points in the quiz.
 // ====================================================================
 
 window.QUIZ = {
@@ -73,148 +73,24 @@ window.QUIZ = {
       subtitle: "Christmas songs, horribly mangled. Type the song title.",
       time: 30,
       questions: [
+        { type: "text", q: "🔄 BACKWARDS. Name the song.", audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 }, accept: ["Last Christmas"] },
         {
-          type: "text", q: "🔄 BACKWARDS. Name the song.",
-          audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 },
-          accept: ["Last Christmas"],
-        },
-        {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.",
-          audio: [
-            { song: "all i want for christmas", start: 55, length: 15 },
-            { song: "merry xmas everybody", start: 50, length: 15 },
-          ],
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", time: 40,
+          audio: [{ song: "all i want for christmas", start: 55, length: 15 }, { song: "merry xmas everybody", start: 50, length: 15 }],
           parts: [["All I Want for Christmas Is You", "All I Want for Christmas"], ["Merry Xmas Everybody", "Merry Christmas Everybody"]],
-          time: 40,
         },
+        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", audio: { song: "fairytale of new york", effect: "chipmunk", start: 60, length: 12 }, accept: ["Fairytale of New York", "Fairy Tale of New York"] },
+        { type: "text", q: "🌊 UNDERWATER. Name the song.", audio: { song: "driving home for christmas", effect: "underwater", start: 35, length: 14 }, accept: ["Driving Home for Christmas"] },
+        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", audio: { song: "rockin' around the christmas tree", effect: "intro" }, accept: ["Rockin' Around the Christmas Tree", "Rocking Around the Christmas Tree"] },
+        { type: "text", q: "🐌 SLOOOOW. Name the song.", audio: { song: "santa tell me", effect: "slow", start: 40, length: 10 }, accept: ["Santa Tell Me"] },
+        { type: "text", q: "🔄 BACKWARDS. Name the song.", audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 }, accept: ["Do They Know It's Christmas", "Do They Know Its Christmas", "Band Aid"] },
         {
-          type: "text", q: "🐿️ CHIPMUNK. Name the song.",
-          audio: { song: "fairytale of new york", effect: "chipmunk", start: 60, length: 12 },
-          accept: ["Fairytale of New York", "Fairy Tale of New York"],
-        },
-        {
-          type: "text", q: "🌊 UNDERWATER. Name the song.",
-          audio: { song: "driving home for christmas", effect: "underwater", start: 35, length: 14 },
-          accept: ["Driving Home for Christmas"],
-        },
-        {
-          type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.",
-          audio: { song: "rockin' around the christmas tree", effect: "intro" },
-          accept: ["Rockin' Around the Christmas Tree", "Rocking Around the Christmas Tree"],
-        },
-        {
-          type: "text", q: "🐌 SLOOOOW. Name the song.",
-          audio: { song: "santa tell me", effect: "slow", start: 40, length: 10 },
-          accept: ["Santa Tell Me"],
-        },
-        {
-          type: "text", q: "🔄 BACKWARDS. Name the song.",
-          audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 },
-          accept: ["Do They Know It's Christmas", "Do They Know Its Christmas", "Band Aid"],
-        },
-        {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.",
-          audio: [
-            { song: "step into christmas", start: 30, length: 15 },
-            { song: "i wish it could be christmas every", start: 40, length: 15 },
-          ],
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", time: 40,
+          audio: [{ song: "step into christmas", start: 30, length: 15 }, { song: "i wish it could be christmas every", start: 40, length: 15 }],
           parts: [["Step Into Christmas"], ["I Wish It Could Be Christmas Everyday", "I Wish It Could Be Christmas Every Day"]],
-          time: 40,
         },
-        {
-          type: "text", q: "🐿️ CHIPMUNK. Name the song.",
-          audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 12 },
-          accept: ["Stay Another Day"],
-        },
-        {
-          type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.",
-          audio: { song: "wonderful christmastime", effect: "intro" },
-          accept: ["Wonderful Christmastime", "Wonderful Christmas Time"],
-        },
-      ],
-    },
-
-    // ------------------------------------------------------------------
-    {
-      title: "Around the World in 80 Mince Pies",
-      subtitle: "Christmas geography. Drop pins, name places.",
-      time: 30,
-      questions: [
-        {
-          type: "pin", q: "Drop a pin on Myra (modern Demre), where the real St Nicholas was a bishop",
-          lat: 36.245, lon: 29.985, place: "Myra / Demre, Turkey", view: "europe",
-        },
-        {
-          type: "choice", q: "Where is this Christmas market?", image: "images/strasbourg.jpg",
-          options: ["Strasbourg", "Bruges", "Prague", "Edinburgh"], answer: 0,
-        },
-        {
-          type: "pin", q: "Drop a pin on Bethlehem",
-          lat: 31.705, lon: 35.202, place: "Bethlehem", view: "world",
-        },
-        {
-          type: "choice", q: "Which city is this famous Christmas tree in?", image: "images/rockefeller.jpg",
-          options: ["Chicago", "New York", "Toronto", "London"], answer: 1,
-        },
-        {
-          type: "pin", q: "Drop a pin on Christmas Island (yes, it's real)",
-          lat: -10.49, lon: 105.62, place: "Christmas Island (Australia)", view: "world",
-        },
-        {
-          type: "choice", q: "Which city's Christmas market is this?", image: "images/vienna.jpg",
-          options: ["Munich", "Brussels", "Vienna", "Budapest"], answer: 2,
-        },
-        {
-          type: "pin", q: "Drop a pin on the town of Santa Claus, Indiana",
-          lat: 38.12, lon: -86.914, place: "Santa Claus, Indiana", view: "usa",
-        },
-        {
-          type: "choice", q: "Where is this snowy Christmas village?", image: "images/rovaniemi.jpg",
-          options: ["Tromsø, Norway", "Reykjavik, Iceland", "Rovaniemi, Finland", "Quebec, Canada"], answer: 2,
-        },
-        {
-          type: "pin", q: "Drop a pin on the town of North Pole, Alaska",
-          lat: 64.751, lon: -147.349, place: "North Pole, Alaska", view: "world",
-        },
-        {
-          type: "choice", q: "Which city is this cathedral in?", image: "images/cologne.jpg",
-          options: ["Milan", "York", "Cologne", "Barcelona"], answer: 2,
-        },
-      ],
-    },
-
-    // ------------------------------------------------------------------
-    {
-      title: "Sleigh Ride to Glory",
-      subtitle: "The festive sport round",
-      questions: [
-        // Add sports stars with Santa hats like this (put the photo in images/):
-        // { type: "choice", q: "Which sport does this festive fellow play?", image: "images/athlete1.jpg",
-        //   hat: true, options: ["Darts", "Snooker", "Bowls", "Curling"], answer: 0 },
-        {
-          type: "choice", q: "Where is the darts World Championship played over Christmas?",
-          options: ["Wembley Arena", "Blackpool Tower", "Alexandra Palace", "Lakeside"], answer: 2,
-        },
-        {
-          type: "text", q: "Which teenager won the darts World Championship in January 2025, aged 17?",
-          accept: ["Luke Littler", "Littler"],
-        },
-        {
-          type: "choice", q: "Which famous horse race is run at Kempton Park every Boxing Day?",
-          options: ["The Grand National", "The King George VI Chase", "The Gold Cup", "The Boxing Day Derby"], answer: 1,
-        },
-        {
-          type: "text", q: "On Christmas Day 1914, British and German soldiers stopped fighting to play which sport?",
-          accept: ["Football", "Soccer"],
-        },
-        {
-          type: "choice", q: "Which winter sport has a famous 'Four Hills' tournament over New Year?",
-          options: ["Bobsleigh", "Ski jumping", "Curling", "Biathlon"], answer: 1,
-        },
-        {
-          type: "text", q: "Santa's sleigh team: how many reindeer, counting Rudolph?",
-          accept: ["9", "nine"],
-        },
+        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 12 }, accept: ["Stay Another Day"] },
+        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", audio: { song: "wonderful christmastime", effect: "intro" }, accept: ["Wonderful Christmastime", "Wonderful Christmas Time"] },
       ],
     },
 
@@ -222,68 +98,122 @@ window.QUIZ = {
     {
       title: "Christmas Chaos",
       subtitle: "No right answers. Only friends you'll lose.",
+      time: 25,
       questions: [
-        { type: "vote", q: "Who is most likely to cry at the Christmas TV adverts?" },
+        { type: "vote", q: "Who is most likely to cry at the Christmas adverts?" },
+        { type: "poll", q: "🔥 HOT TAKE: the best thing on the Christmas plate?", options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Turkey (lol)"] },
+        { type: "faceoff", q: "🥊 Who would win a snowball fight?" },
         { type: "funny", q: "What is ACTUALLY in Santa's sack?", time: 60, voteTime: 30 },
-        { type: "vote", q: "Who is most likely to re-gift last year's present... to the person who gave it?" },
-        { type: "funny", q: "The worst possible present to give your mother-in-law", time: 60, voteTime: 30 },
-        { type: "vote", q: "Who is most likely to fall asleep before the Christmas film finishes?" },
-        { type: "funny", q: "Write the first line of Rudolph's furious resignation letter", time: 60, voteTime: 30 },
+        { type: "whowrote", q: "The worst Christmas present you've ever received", time: 60, guessTime: 15 },
         { type: "vote", q: "Who is most likely to still have their decorations up in March?" },
-        { type: "funny", q: "The wise man who brought myrrh. What's his excuse?", time: 60, voteTime: 30 },
+        { type: "poll", q: "🔥 HOT TAKE: when is it acceptable to put the tree up?", options: ["November", "1st December", "Mid-December", "Christmas Eve"] },
+        { type: "faceoff", q: "🦌 Who would survive longer lost in Lapland?" },
+        { type: "funny", q: "Write the first line of Rudolph's furious resignation letter", time: 60, voteTime: 30 },
+        { type: "vote", q: "Who is most likely to re-gift your present… back to you?" },
+      ],
+    },
+
+    // ------------------------------------------------------------------
+    {
+      title: "Sleigh Ride to Glory",
+      subtitle: "The festive sport round",
+      time: 30,
+      questions: [
+        {
+          type: "match", q: "Line each star up with their sport", time: 45,
+          pairs: [["Ronnie O'Sullivan", "Snooker"], ["Phil Taylor", "Darts"], ["Tom Daley", "Diving"], ["Jenson Button", "Formula 1"], ["Steve Redgrave", "Rowing"]],
+        },
+        { type: "text", q: "Name the sports star: 🐯 🌳 ⛳", accept: ["Tiger Woods", "Tiger"] },
+        { type: "number", q: "How long is a cricket pitch?", answer: 22, unit: "yards" },
+        {
+          type: "order", q: "Put these balls in order of size", time: 40,
+          items: ["Table tennis ball", "Golf ball", "Snooker ball", "Tennis ball", "Cricket ball"], top: "Smallest", bottom: "Biggest",
+        },
+        {
+          type: "choice", q: "Where is the darts World Championship played over Christmas?",
+          options: ["Wembley Arena", "Blackpool Tower", "Alexandra Palace", "Lakeside"], answer: 2,
+        },
+        {
+          type: "match", q: "Line each star up with their sport. Harder this time!", time: 45,
+          pairs: [["Eddie 'the Eagle' Edwards", "Ski jumping"], ["Lizzy Yarnold", "Skeleton"], ["Jonny Wilkinson", "Rugby"], ["Martina Navratilova", "Tennis"], ["Laura Kenny", "Cycling"]],
+        },
+        { type: "text", q: "Name the sports star: 🦋 🐝 🥊", accept: ["Muhammad Ali", "Ali", "Cassius Clay"] },
+        { type: "number", q: "How wide is a football goal?", answer: 24, unit: "feet" },
+        {
+          type: "order", q: "Put these balls in order of weight", time: 40,
+          items: ["Table tennis ball", "Golf ball", "Tennis ball", "Cricket ball", "Football"], top: "Lightest", bottom: "Heaviest",
+        },
+        {
+          type: "choice", q: "Which famous horse race is run at Kempton Park every Boxing Day?",
+          options: ["The Grand National", "The King George VI Chase", "The Gold Cup", "The Boxing Day Derby"], answer: 1,
+        },
       ],
     },
 
     // ------------------------------------------------------------------
     {
       title: "The Ashleigh Round",
-      subtitle: "Ashleigh answers on her phone. Everyone else: guess what she picked.",
+      subtitle: "We asked Ashleigh. Now you guess what she said.",
       time: 30,
       questions: [
-        {
-          type: "about", person: "Ashleigh", q: "What would Ashleigh rather unwrap?",
-          options: ["Fluffy socks", "A spa day", "Cash in a card", "A puppy (sorry, landlord)"],
-        },
-        {
-          type: "about", person: "Ashleigh", q: "Ashleigh's ultimate Christmas film?",
-          options: ["Elf", "Home Alone", "Love Actually", "The Holiday"],
-        },
-        {
-          type: "about", person: "Ashleigh", q: "How does Ashleigh wrap presents?",
-          options: ["Perfect corners, ribbon, bow", "Lots of tape, lots of hope", "Gift bags only", "Gets someone else to do it"],
-        },
-        {
-          type: "about", person: "Ashleigh", q: "4pm on Christmas Day. Where is Ashleigh?",
-          options: ["Asleep on the sofa", "Fighting over a board game", "On her third Baileys", "Doing the washing up"],
-        },
-        {
-          type: "about", person: "Ashleigh", q: "Which Christmas character is Ashleigh most like?",
-          options: ["The Grinch", "Buddy the Elf", "Kevin McCallister", "Mrs Claus"],
-        },
-        {
-          type: "about", person: "Ashleigh", q: "The one Christmas dinner item Ashleigh would fight for?",
-          options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Yorkshire puddings (yes, at Christmas)"],
-        },
+        // Ask Ashleigh, then add  answer: 0/1/2/3  to each one (0 = first option).
+        // Questions without an answer are answered live by Ashleigh on her phone.
+        { type: "about", person: "Ashleigh", q: "What would Ashleigh rather unwrap?", options: ["Fluffy socks", "A spa day", "Cash in a card", "A puppy (sorry, landlord)"] },
+        { type: "about", person: "Ashleigh", q: "Ashleigh's ultimate Christmas film?", options: ["Elf", "Home Alone", "Love Actually", "The Holiday"] },
+        { type: "about", person: "Ashleigh", q: "How does Ashleigh wrap presents?", options: ["Perfect corners, ribbon, bow", "Lots of tape, lots of hope", "Gift bags only", "Gets someone else to do it"] },
+        { type: "about", person: "Ashleigh", q: "4pm on Christmas Day. Where is Ashleigh?", options: ["Asleep on the sofa", "Fighting over a board game", "On her third Baileys", "Doing the washing up"] },
+        { type: "about", person: "Ashleigh", q: "Which Christmas character is Ashleigh most like?", options: ["The Grinch", "Buddy the Elf", "Kevin McCallister", "Mrs Claus"] },
+        { type: "about", person: "Ashleigh", q: "The one Christmas dinner item Ashleigh would fight for?", options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Yorkshire puddings (yes, at Christmas)"] },
+        { type: "about", person: "Ashleigh", q: "First thing Ashleigh does on Christmas morning?", options: ["Opens presents", "Coffee. Then talk.", "Checks her phone", "Goes back to sleep"] },
+        { type: "about", person: "Ashleigh", q: "Ashleigh's Christmas karaoke song?", options: ["All I Want for Christmas Is You", "Last Christmas", "Fairytale of New York", "Merry Xmas Everybody"] },
+        { type: "about", person: "Ashleigh", q: "How many Quality Street could Ashleigh eat in one sitting?", options: ["5, she has self-control", "15", "30", "The whole tin, and she'd hide the evidence"] },
+        { type: "about", person: "Ashleigh", q: "What would Ashleigh secretly re-gift?", options: ["A smellies set", "Novelty socks", "A candle", "A book she'll never read"] },
+      ],
+    },
+
+    // ------------------------------------------------------------------
+    {
+      title: "Around the World in 80 Mince Pies",
+      subtitle: "Drop a pin. The closer you are, the more you score.",
+      time: 30,
+      questions: [
+        { type: "pin", q: "Where is this Christmas market?", image: "images/strasbourg.jpg", lat: 48.5817, lon: 7.7503, place: "Strasbourg, France", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on Bethlehem", lat: 31.705, lon: 35.202, place: "Bethlehem", view: "world" },
+        { type: "pin", q: "Where is this famous Christmas tree?", image: "images/rockefeller.jpg", lat: 40.7587, lon: -73.9787, place: "Rockefeller Center, New York", view: "world" },
+        { type: "pin", q: "Drop a pin on Myra (modern Demre), where the real St Nicholas was a bishop", lat: 36.245, lon: 29.985, place: "Myra / Demre, Turkey", view: "europe", range: 1500 },
+        { type: "pin", q: "Where is this Christmas market?", image: "images/vienna.jpg", lat: 48.2107, lon: 16.3577, place: "Vienna, Austria", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on Christmas Island (yes, it's real)", lat: -10.49, lon: 105.62, place: "Christmas Island (Australia)", view: "world" },
+        { type: "pin", q: "Where is this snowy Christmas village?", image: "images/rovaniemi.jpg", lat: 66.5436, lon: 25.8473, place: "Santa Claus Village, Rovaniemi, Finland", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on the town of Santa Claus, Indiana", lat: 38.12, lon: -86.914, place: "Santa Claus, Indiana", view: "usa", range: 1500 },
+        { type: "pin", q: "Where is this cathedral?", image: "images/cologne.jpg", lat: 50.9413, lon: 6.9583, place: "Cologne, Germany", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on the town of North Pole, Alaska", lat: 64.751, lon: -147.349, place: "North Pole, Alaska", view: "world" },
       ],
     },
   ],
 
   // ====================================================================
   //  PHYSICAL CHALLENGES: each one interrupts the quiz at a random point.
-  //   reaction   tap when the screen turns green (knockout, one out per round)
-  //   tapfrenzy  tap as fast as you can for 5 seconds (knockout)
-  //   shake      shake your phone for 10 seconds
-  //   stopclock  stop a hidden clock at exactly 10 seconds
-  //   shout      loudest scream wins (uses the microphone)
-  //   fetch      a real-world race, e.g. bring the host a sock
+  //
+  //  Knockouts (one player out each round until one remains):
+  //    reaction, tapfrenzy, shake, stopclock, shout
+  //
+  //  Tasks (done in the room; you drag everyone into order at the end):
+  //    { type: "task", title: "...", task: "What to do", time: 60 }
+  //    race: true  adds a DONE button on phones, so you can see who finished first
   // ====================================================================
   challenges: [
     { type: "reaction" },
     { type: "tapfrenzy" },
-    { type: "fetch", task: "Bring the host a SOCK! 🧦", button: "I'VE GOT ONE" },
     { type: "shake" },
     { type: "stopclock" },
     { type: "shout" },
-    { type: "fetch", task: "Put something on your head that ISN'T a hat! 🎩", button: "DONE" },
+    { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE" },
+    { type: "task", title: "Reindeer Games", task: "Best impression of a reindeer who's just found out about Rudolph. Go!", time: 45 },
+    { type: "task", title: "Tower of Babble", task: "Build the tallest tower you can from things in this room. No phones in the tower!", time: 90 },
+    { type: "task", title: "Wrap Battle", task: "Gift-wrap something (anything) using only kitchen roll. Most beautiful wins.", time: 60 },
+    // More ideas:
+    // { type: "task", title: "Hat Trick", task: "Put something on your head that ISN'T a hat", race: true, button: "DONE" },
+    // { type: "task", title: "Crack Up", task: "Make the host laugh. No touching.", time: 60 },
+    // { type: "task", title: "Sprout Golf", task: "Get a sprout into a mug from the furthest distance", time: 60 },
   ],
 };

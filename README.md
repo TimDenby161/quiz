@@ -18,10 +18,9 @@ A live party quiz. One screen hosts, and everyone answers on their phones.
 - Press **Start quiz**. Press Space or Enter (or click the yellow button) to move on each time.
 - Each question ends when the timer runs out or when everyone has answered.
 - There's a leaderboard after each round and after each physical challenge.
-- **Physical challenges** interrupt the quiz at random points, with a different order every game.
-  - The mic and motion challenges ask everyone to tap "Turn on…" on their phone first.
-  - Reactions and Tap Frenzy are knockouts, played round by round until one player is left.
-  - On Fetch challenges, tap **disqualify** next to anyone who's lying.
+- **Physical challenges** interrupt the quiz at random points, with a different order every game. There are two kinds:
+  - **Knockouts** (Reactions, Tap Frenzy, Shake It, Stop the Clock, Shout-o-meter): everyone plays on their phone each round, and the worst player is out, until one is left. Shake and Shout ask everyone to tap "Turn on…" on their phone first.
+  - **Tasks** (Sock Race, Reindeer Games, and so on): everyone does something in the room, then you drag them into order on the host screen. Best goes at the top.
 - On typed answers, tap any answer on the reveal screen to flip it between right and wrong.
 - **Skip ⏭** (bottom right) skips the current question or challenge.
 - **Copy results** at the end copies the standings so you can paste them into the group chat.
@@ -36,7 +35,11 @@ Keep the host tab in front. Browsers slow down background tabs, which would hold
 | Map pin | Up to 1000. You lose a point for every 3 km you're off, so 3000 km or more scores 0. |
 | Most likely to… | 500 if you voted for whoever got the most votes |
 | Funniest answer | 250 for each vote your answer gets |
-| Guess what Ashleigh picked | Correct guesses score like a multiple-choice answer. Ashleigh gets 100 for each person who guessed her right. |
+| Guess what Ashleigh said | Correct guesses score like a multiple-choice answer. Ashleigh gets 100 for each person who guessed her right. |
+| Hot take / face-off | 500 if you sided with the majority |
+| Who wrote this? | 200 for each author you spot, plus 100 for each person who fails to spot yours |
+| Closest number | Closest 1000, furthest 0 |
+| Match / put in order | 200 for each one in the right place |
 | Physical challenge | Winner 1000, last place 0, everyone else in between |
 
 ## Editing questions
@@ -47,7 +50,7 @@ Edit `questions.js`. There are instructions at the top of that file. Then run:
 git add -A && git commit -m "Update questions" && git push
 ```
 
-GitHub Pages updates about a minute later. Note that `questions.js` is public, so a determined friend could peek at the answers.
+GitHub Pages updates about a minute later. If you change any file other than `questions.js`, bump the `?v=` numbers in `index.html` and `host.html`, so phones don't keep an old copy. Note that `questions.js` is public, so a determined friend could peek at the answers.
 
 ## Testing
 
