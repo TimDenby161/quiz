@@ -32,7 +32,7 @@ Keep the host tab in front. Browsers slow down background tabs, which would hold
 | Type | Points |
 |---|---|
 | Multiple choice / typed | 500 for a correct answer, plus up to 500 for answering quickly. Two-part answers score half each. |
-| Map pin | Up to 1000. You lose a point for every 3 km you're off, so 3000 km or more scores 0. |
+| Map pin | Up to 1000, falling to 0 at 3000 km away (1500 km for the Europe questions) |
 | Most likely to… | 500 if you voted for whoever got the most votes |
 | Funniest answer | 250 for each vote your answer gets |
 | Guess what Ashleigh said | Correct guesses score like a multiple-choice answer. Ashleigh gets 100 for each person who guessed her right. |
@@ -50,7 +50,7 @@ Edit `questions.js`. There are instructions at the top of that file. Then run:
 git add -A && git commit -m "Update questions" && git push
 ```
 
-GitHub Pages updates about a minute later. If you change any file other than `questions.js`, bump the `?v=` numbers in `index.html` and `host.html`, so phones don't keep an old copy. Note that `questions.js` is public, so a determined friend could peek at the answers.
+GitHub Pages updates about a minute later. Browsers can hold on to old copies for up to 10 minutes. After any change, bump the `?v=` numbers in `index.html` and `host.html` (e.g. `?v=3` → `?v=4`) so everyone gets the new version straight away. Note that `questions.js` is public, so a determined friend could peek at the answers.
 
 ## Testing
 
