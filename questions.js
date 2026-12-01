@@ -271,6 +271,16 @@ window.QUIZ = {
             ["Aston Villa", "Villa", "Villa Park"], ["Coventry City", "Coventry"], ["Brighton & Hove Albion", "Brighton"], ["Nottingham Forest", "Forest", "Nottm Forest"],
           ],
         },
+        {
+          // approximate average adult weights, farm + wild
+          type: "tension", q: "The largest land animals in the UK (farm or wild), by average weight",
+          list: [
+            ["Cow", "Cattle", "Bull", "Ox", "Cows"], ["Horse", "Pony", "Horses"], ["Donkey"], ["Pig", "Hog", "Sow", "Pigs"],
+            ["Deer", "Red deer", "Stag", "Fallow deer", "Roe deer", "Sika deer", "Muntjac", "Reindeer"],
+            ["Wild boar", "Boar"], ["Sheep", "Lamb", "Ram", "Ewe"], ["Goat", "Feral goat"], ["Beaver"], ["Badger"],
+            ["Otter"], ["Fox", "Red fox"], ["Wildcat", "Wild cat", "Scottish wildcat"],
+          ],
+        },
       ],
     },
 
