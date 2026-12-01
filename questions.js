@@ -55,7 +55,14 @@ window.QUIZ = {
 
   // Photos shown in votes and face-offs, by name (players match on the name they join with)
   photos: {
-    // "Tim": "images/people/tim.jpg",
+    Ashleigh: "images/people/ashleigh.jpg",
+    Charlotte: "images/people/charlotte.jpg",
+    Hannah: "images/people/hannah.jpg",
+    Jamie: "images/people/jamie.jpg",
+    Kate: "images/people/kate.jpg",
+    Lewis: "images/people/lewis.jpg",
+    Ollie: "images/people/ollie.jpg",
+    Tim: "images/people/tim.jpg",
   },
 
   rounds: [

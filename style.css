@@ -363,10 +363,10 @@ main, .conn, .corner { position: relative; z-index: 1; }
 .mrow .face { width: 54px; height: 54px; }
 
 /* people's photos (QUIZ.photos) */
-.avatar { display: block; object-fit: cover; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.85); }
-.avatar.small { display: inline-block; width: 36px; height: 36px; border-width: 2px; vertical-align: middle; margin-right: 12px; }
+.avatar { display: block; object-fit: cover; aspect-ratio: 4 / 5; border-radius: 16px; border: 3px solid rgba(255, 255, 255, 0.85); background: #0003; }
+.avatar.small { display: inline-block; width: 40px; height: 50px; border-radius: 8px; border-width: 2px; vertical-align: middle; margin-right: 12px; flex: none; }
 .voteopt { display: flex; align-items: center; }
-.fo .avatar.big { width: 140px; height: 140px; margin: 0 auto 14px; }
-.faceoff.phone .fo .avatar.big { width: 84px; height: 84px; margin-bottom: 8px; }
+.fo .avatar.big { width: 200px; height: 250px; margin: 0 auto 14px; }
+.faceoff.phone .fo .avatar.big { width: 104px; height: 130px; margin-bottom: 8px; }
 .winners { display: flex; justify-content: center; gap: 18px; }
-.avatar.winner { width: 170px; height: 170px; margin: 6px auto 0; border-color: var(--accent); }
+.avatar.winner { width: 220px; height: 275px; margin: 6px auto 0; border-color: var(--accent); }
