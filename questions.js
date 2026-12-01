@@ -9,6 +9,8 @@
 //  text       Typed answer (lenient: ignores capitals, punctuation, small typos)
 //             { type: "text", q: "...", accept: ["Answer", "Other OK spelling"] }
 //             Two boxes:  parts: [["Song one"], ["Song two", "alt name"]]
+//             labels: ["Song", "Artist"]  names the boxes on the phones
+//             each: 250   points per right box (plus the same again for speed), instead of sharing 500
 //  number     Closest guess wins   { type: "number", q: "...", answer: 22, unit: "yards" }
 //  pin        Drop a pin, closer = more points
 //             { type: "pin", q: "...", lat: 48.86, lon: 2.35, place: "Paris", view: "europe", range: 1500 }
@@ -133,27 +135,69 @@ window.QUIZ = {
     // ------------------------------------------------------------------
     {
       title: "Jingle Hells",
-      subtitle: "Christmas songs, horribly mangled. Type the song title.",
-      time: 30,
+      subtitle: "Christmas songs, horribly mangled. Name the song and the artist.",
+      time: 120,
       questions: [
-        { type: "text", q: "🔄 BACKWARDS. Name the song.", clip: "clips/r2q1", audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 }, accept: ["Last Christmas"] },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", clip: "clips/r2q2", time: 40,
+          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q1",
+          audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["Last Christmas"], ["Wham!", "Wham", "George Michael"]],
+        },
+        {
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q2",
           audio: [{ song: "war is over", start: 50, length: 15 }, { song: "merry xmas everybody", start: 50, length: 15 }],
-          parts: [["Happy Xmas (War Is Over)", "War Is Over", "Happy Xmas", "Happy Christmas"], ["Merry Xmas Everybody", "Merry Christmas Everybody"]],
+          labels: ["Song 1", "Artist 1", "Song 2", "Artist 2"], each: 250,
+          parts: [["Happy Xmas (War Is Over)", "War Is Over", "Happy Xmas", "Happy Christmas"], ["John Lennon", "Lennon", "John and Yoko", "John Lennon and Yoko Ono", "Plastic Ono Band"], ["Merry Xmas Everybody", "Merry Christmas Everybody"], ["Slade", "Noddy Holder"]],
         },
-        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", clip: "clips/r2q3", audio: { song: "fairytale of new york", effect: "chipmunk", start: 60, length: 12 }, accept: ["Fairytale of New York", "Fairy Tale of New York"] },
-        { type: "text", q: "🌊 UNDERWATER. Name the song.", clip: "clips/r2q4", audio: { song: "driving home for christmas", effect: "underwater", start: 35, length: 14 }, accept: ["Driving Home for Christmas"] },
-        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", clip: "clips/r2q5", audio: { song: "mary's boy child", effect: "intro" }, accept: ["Mary's Boy Child", "Mary's Boy Child Oh My Lord"] },
-        { type: "text", q: "🐌 SLOOOOW. Name the song.", clip: "clips/r2q6", audio: { song: "spaceman came", effect: "slow", start: 40, length: 10 }, accept: ["A Spaceman Came Travelling", "Spaceman Came Travelling", "A Spaceman Came Traveling"] },
-        { type: "text", q: "🔄 BACKWARDS. Name the song.", clip: "clips/r2q7", audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 }, accept: ["Do They Know It's Christmas", "Do They Know Its Christmas", "Band Aid"] },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", clip: "clips/r2q8", time: 40,
-          audio: [{ song: "step into christmas", start: 30, length: 15 }, { song: "i wish it could be christmas every", start: 40, length: 15 }],
-          parts: [["Step Into Christmas"], ["I Wish It Could Be Christmas Everyday", "I Wish It Could Be Christmas Every Day"]],
+          type: "text", q: "🌊🔄 UNDERWATER AND BACKWARDS. Name the song and the artist.", clip: "clips/r2q3",
+          audio: { song: "fairytale of new york", effect: ["underwater", "reverse"], start: 60, length: 14 },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["Fairytale of New York", "Fairy Tale of New York"], ["The Pogues", "Pogues", "Kirsty MacColl", "Shane MacGowan", "The Pogues and Kirsty MacColl"]],
         },
-        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", clip: "clips/r2q9", audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 12 }, accept: ["Stay Another Day"] },
-        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", clip: "clips/r2q10", audio: { song: "wonderful christmastime", effect: "intro" }, accept: ["Wonderful Christmastime", "Wonderful Christmas Time"] },
+        {
+          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q4",
+          audio: { song: "driving home for christmas", effect: "chipmunk", rate: 2.3, start: 35, length: 10 },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["Driving Home for Christmas"], ["Chris Rea"]],
+        },
+        {
+          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q5",
+          audio: { song: "mary's boy child", effect: "slow", start: 60, length: 10 },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["Mary's Boy Child", "Mary's Boy Child Oh My Lord"], ["Boney M", "Boney M.", "Harry Belafonte"]],
+        },
+        {
+          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q6",
+          audio: { song: "spaceman came", effect: "slow", start: 40, length: 10 },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["A Spaceman Came Travelling", "Spaceman Came Travelling", "A Spaceman Came Traveling"], ["Chris de Burgh"]],
+        },
+        {
+          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q7",
+          audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["Do They Know It's Christmas", "Do They Know Its Christmas"], ["Band Aid", "Band Aid 1984"]],
+        },
+        {
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q8",
+          audio: [{ song: "step into christmas", start: 30, length: 15 }, { song: "i wish it could be christmas every", start: 40, length: 15 }],
+          labels: ["Song 1", "Artist 1", "Song 2", "Artist 2"], each: 250,
+          parts: [["Step Into Christmas"], ["Elton John", "Elton"], ["I Wish It Could Be Christmas Everyday", "I Wish It Could Be Christmas Every Day"], ["Wizzard", "Roy Wood"]],
+        },
+        {
+          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q9",
+          audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 12 },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["Stay Another Day"], ["East 17", "East Seventeen"]],
+        },
+        {
+          type: "text", q: "⚡ FIRST SECOND ONLY. Name the song and the artist.", clip: "clips/r2q10",
+          audio: { song: "wonderful christmastime", effect: "intro" },
+          labels: ["Song", "Artist"], each: 250,
+          parts: [["Wonderful Christmastime", "Wonderful Christmas Time"], ["Paul McCartney", "McCartney", "Paul McCartney and Wings", "Wings"]],
+        },
       ],
     },
 

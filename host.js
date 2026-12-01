@@ -118,7 +118,13 @@
   function answerText(q, si = S.si) {
     switch (q.type) {
       case "choice": return q.options[q.answer];
-      case "text": return partsOf(q).map((p) => p[0] || "").join("  +  ");
+      case "text": {
+        const first = partsOf(q).map((p) => p[0] || "");
+        if (!q.labels) return first.join("  +  ");
+        const pairs = []; // song – artist
+        for (let i = 0; i < first.length; i += 2) pairs.push(first.slice(i, i + 2).join(" – "));
+        return pairs.join("  +  ");
+      }
       case "pin": return q.place || "";
       case "number": return `${q.answer}${q.unit ? " " + q.unit : ""}`;
       case "about": { const t = aboutAnswer(si); return t === null ? "" : q.options[t]; }
@@ -224,6 +230,10 @@
           return t === null ? 0 : 100 * Object.entries(S.ans[si] || {}).filter(([pid, x]) => pid !== id && x.a === t).length;
         }
     }
+    if (q.type === "text" && q.each) { // points for each right box
+      const right = Math.round(frac(si, id) * partsOf(q).length);
+      return Math.round(right * q.each * (1 + (a ? a.t : 0)));
+    }
     const f = frac(si, id);
     return f ? Math.round((500 + 500 * (a ? a.t : 0)) * f) : 0;
   }
@@ -268,7 +278,7 @@
       if (["question", "voting", "guess", "reveal"].includes(S.phase)) {
         s.q = {
           type: q.type, q: q.q, options: optionsFor(q, si), image: q.image || null, hat: q.hat || null,
-          time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1,
+          time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1, labels: q.labels || null,
           view: q.type === "pin" ? q.view || "world" : null, person: q.person || null,
           target: isAbout(q) ? aboutTarget(si) : null, fixed: fixedAbout(q), audio: !!(q.audio || q.clip), unit: q.unit || "",
           faceIds: q.type === "faceoff" ? S.face[si] : null,

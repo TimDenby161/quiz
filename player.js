@@ -216,7 +216,7 @@
         return `<div class="faceoff phone">${q.options.map((n, i) => `<button class="fo o${i}" data-a="${i}">${esc(n)}${q.faceIds?.[i] === myId ? " (you!)" : ""}</button>`).join(`<div class="vs">VS</div>`)}</div>`;
       case "text": {
         const boxes = Array.from({ length: q.parts }, (_, i) =>
-          `<input class="tans" maxlength="80" placeholder="${q.parts > 1 ? `Answer ${i + 1}` : "Type your answer"}" autocapitalize="sentences" enterkeyhint="${i === q.parts - 1 ? "send" : "next"}">`).join("");
+          `<input class="tans" maxlength="80" placeholder="${esc(q.labels?.[i] || (q.parts > 1 ? `Answer ${i + 1}` : "Type your answer"))}" autocapitalize="sentences" enterkeyhint="${i === q.parts - 1 ? "send" : "next"}">`).join("");
         return `<form id="textform" class="textform" autocomplete="off">${boxes}<button class="btn big" type="submit">Submit</button></form>`;
       }
       case "number":
