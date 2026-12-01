@@ -281,6 +281,16 @@ window.QUIZ = {
             ["Otter"], ["Fox", "Red fox"], ["Wildcat", "Wild cat", "Scottish wildcat"],
           ],
         },
+        {
+          // a best-guess ranking of real (not artificial) Christmas trees grown each year; there's no official world list
+          type: "tension", q: "The countries that grow the most real Christmas trees",
+          list: [
+            ["United States", "USA", "US", "America", "United States of America"], ["Germany"], ["Denmark"], ["Canada"], ["Poland"],
+            ["France"], ["United Kingdom", "UK", "Britain", "Great Britain", "England", "Scotland"], ["Belgium"], ["Austria"],
+            ["Netherlands", "Holland", "The Netherlands"],
+            ["Norway"], ["Ireland", "Republic of Ireland"], ["Sweden"],
+          ],
+        },
       ],
     },
 
