@@ -353,9 +353,9 @@ window.QUIZ = {
     { type: "stopclock" },
     { type: "shout" },
     { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE" },
-    { type: "task", title: "Reindeer Games", task: "Best impression of a reindeer who's just found out about Rudolph. Go!", time: 45 },
-    { type: "task", title: "Tower of Babble", task: "Build the tallest tower you can from things in this room. No phones in the tower!", time: 90 },
-    { type: "task", title: "Wrap Battle", task: "Gift-wrap something (anything) using only kitchen roll. Most beautiful wins.", time: 60 },
+    { type: "task", title: "Oh Christmas Tree", task: "Disguise yourself as a Christmas tree using only things in this room. The most convincing tree wins. You may not touch the actual Christmas tree.", time: 90 },
+    { type: "task", title: "Say the Word", task: "Get the host to say the word CHRISTMAS as many times as possible. You may not say it, sing it, spell it or write it yourself. Most times wins.", time: 60 },
+    { type: "task", title: "Pocket Present", task: "Give the host the most impressive Christmas present you can find in your pockets or bag right now. Then explain why it's exactly what they wanted. Best present AND best pitch wins.", time: 45 },
     // More ideas:
     // { type: "task", title: "Hat Trick", task: "Put something on your head that ISN'T a hat", race: true, button: "DONE" },
     // { type: "task", title: "Crack Up", task: "Make the host laugh. No touching.", time: 60 },

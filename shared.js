@@ -146,7 +146,7 @@ window.Q = (() => {
     const gap = () => parseFloat(getComputedStyle(list).rowGap) || 0;
     list.addEventListener("pointerdown", (e) => {
       const it = e.target.closest("[data-k]");
-      if (!it || it.parentElement !== list) return;
+      if (!it || it.parentElement !== list || e.target.closest("button")) return;
       e.preventDefault();
       drag = { it, startY: e.clientY, id: e.pointerId };
       it.setPointerCapture(e.pointerId);

@@ -682,10 +682,15 @@
     save(); render(); broadcast();
   }
 
+  // place for each person in the host's order; "=" joins someone to the place above (a draw)
+  function judgedPlaces(cs) {
+    const places = {};
+    cs.order.forEach((id, i) => { places[id] = i > 0 && cs.ties?.[id] ? places[cs.order[i - 1]] : i + 1; });
+    return places;
+  }
   function lockRanking() {
     const cs = curCh();
-    const places = {};
-    cs.order.forEach((id, i) => { places[id] = i + 1; });
+    const places = judgedPlaces(cs);
     finishCh(places);
     save(); render(); broadcast();
   }
@@ -1033,7 +1038,7 @@
 
     $app.innerHTML = html;
     const judge = document.getElementById("judgelist");
-    if (judge) Q.sortable(judge, (keys) => { curCh().order = keys; save(); });
+    if (judge) Q.sortable(judge, (keys) => { curCh().order = keys; save(); render(); });
     tick();
   }
 
@@ -1161,8 +1166,8 @@
     }
     if (cs.stage === "judge") {
       return `${head}<h1 class="title">${def.icon} ${esc(chTitle(c))}: your verdict</h1>
-        <p class="sub">Drag everyone into order. Best at the top.</p>
-        <ol class="judgelist" id="judgelist">${cs.order.map((id, i) => `<li data-k="${esc(id)}"><span class="grip">⠿</span><span class="pname">${esc(nameOf(id))}</span>${cs.res[id] !== undefined ? `<span class="muted">pressed done ${Q.ord(cs.res[id])}</span>` : ""}</li>`).join("")}</ol>
+        <p class="sub">Drag everyone into order. Best at the top. Tap <b>=</b> for a draw with the person above.</p>
+        <ol class="judgelist" id="judgelist">${(() => { const pl = judgedPlaces(cs); return cs.order.map((id, i) => `<li data-k="${esc(id)}"><span class="place">${pl[id]}</span><span class="grip">⠿</span><span class="pname">${esc(nameOf(id))}</span>${cs.res[id] !== undefined ? `<span class="muted">${c.race ? "pressed" : "done"} ${Q.ord(cs.res[id])}</span>` : ""}${i > 0 ? `<button class="tie ${cs.ties?.[id] ? "on" : ""}" data-tie="${esc(id)}" title="Draw with the person above">=</button>` : ""}</li>`).join(""); })()}</ol>
         <div class="actions"><button id="primary" class="btn big">Lock in ranking</button></div>`;
     }
     if (cs.stage === "roundover") {
@@ -1258,6 +1263,7 @@
     if (!t || t.disabled) return;
     if (t.dataset.kick) return kick(t.dataset.kick);
     if (t.dataset.toggle) return toggle(t.dataset.toggle);
+    if (t.dataset.tie) { const cs = curCh(); const ties = (cs.ties ||= {}); ties[t.dataset.tie] = !ties[t.dataset.tie]; save(); return render(); }
     if (t.id === "primary") return primary();
     if (t.id === "replay") return Music.replay();
     if (t.id === "skip") {
