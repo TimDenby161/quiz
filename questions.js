@@ -363,7 +363,6 @@ window.QUIZ = {
     { type: "tapfrenzy" },
     { type: "shake" },
     { type: "stopclock" },
-    { type: "shout" },
     { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE" },
     { type: "task", title: "Hide the Satsuma", task: "Hide a satsuma somewhere in this room while the host covers their eyes. NOT on your person! Then the host has 30 seconds to find them. The last one found wins.", time: 90 },
     { type: "task", title: "Spoon Nose", task: "Balance a spoon on your nose. Last spoon standing wins! The host calls it." },
