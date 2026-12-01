@@ -231,7 +231,7 @@ window.QUIZ = {
         { type: "faceoff", q: "🏠 Who would last longer against the Home Alone traps?" },
         { type: "faceoff", q: "🕺 Who would win a dance-off at the Christmas party?" },
         { type: "faceoff", q: "😴 Who is first asleep on the sofa after Christmas dinner?" },
-        { type: "faceoff", q: "🎲 Who would win Christmas Monopoly (without flipping the board)?" },
+        { type: "faceoff", q: "🍷 Who gets kicked out of the work Christmas party first?" },
       ],
     },
 
