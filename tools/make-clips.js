@@ -44,10 +44,11 @@ function partFilter(i, a, file, plain, multi) {
   let start = a.start ?? (intro ? 0 : 30);
   if (intro) start += soundStart(file);
   let length = a.length ?? (intro ? 1.5 : 12);
-  if (plain) length = Math.max(length, 12);
+  if (plain) length = multi ? 10 : Math.max(length, 12);
   const f = [`atrim=start=${start}:duration=${length}`, "asetpts=PTS-STARTPTS", "aresample=44100"];
   // in a mix, even out each song first so a quiet one isn't drowned
-  if (multi) f.push("loudnorm=I=-16:TP=-2");
+  if (multi) f.push("loudnorm=I=-16:TP=-2", "aresample=44100");
+  if (plain && multi) f.push("afade=t=out:st=9.4:d=0.6", "apad=pad_dur=0.8"); // a gap between the songs
   for (const e of effects) {
     if (e === "reverse") f.push("areverse");
     if (e === "chipmunk") f.push(`asetrate=44100*${a.rate || 1.75}`, "aresample=44100");
@@ -60,10 +61,13 @@ function partFilter(i, a, file, plain, multi) {
 function make(parts, out, plain) {
   const files = parts.map((a) => fileFor(a.song));
   const chains = parts.map((a, i) => partFilter(i, a, files[i], plain, parts.length > 1));
-  const mix = parts.length > 1
+  const sep = plain && parts.length > 1; // reveal of a mash-up: each song on its own, one after the other
+  const mix = sep
+    ? `${parts.map((_, i) => `[p${i}]`).join("")}concat=n=${parts.length}:v=0:a=1,asetpts=N/SR/TB[m]`
+    : parts.length > 1
     ? `${parts.map((_, i) => `[p${i}]`).join("")}amix=inputs=${parts.length}:duration=longest:normalize=0,volume=0.6[m]`
     : `[p0]anull[m]`;
-  const filter = `${chains.join(";")};${mix};[m]loudnorm=I=-14:TP=-1.5,afade=t=in:d=0.05,areverse,afade=t=in:d=0.3,areverse[o]`;
+  const filter = `${chains.join(";")};${mix};[m]loudnorm=I=-14:TP=-1.5,aresample=44100,afade=t=in:d=0.05,areverse,afade=t=in:d=0.3,areverse[o]`;
   ff([...files.flatMap((f) => ["-i", f]), "-filter_complex", filter, "-map", "[o]", "-ac", "2", "-b:a", "160k", out]);
 }
 
