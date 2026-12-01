@@ -23,7 +23,9 @@
   let pinDraft = null;     // [lat, lon] while choosing
   let dragDraft = null;    // { si, keys } while ordering
   let error = "", viewKey = "";
-  let takenMsg = null;     // { si, text } race answer already claimed by someone else
+  let takenMsg = null;
+  let showMission = false;  // peeking at my secret mission
+  let pendingMission = false; // "I did it" sent, not yet confirmed     // { si, text } race answer already claimed by someone else
 
   // ---------- joining ----------
   function showJoin() {
@@ -92,6 +94,10 @@
       takenMsg = { si: s.si, text: s.dup[myId] }; // someone beat us to it
       pending = null; viewKey = "";
     }
+    if (pendingMission) {
+      if (s.missionDone?.includes(myId) || !s.missions) pendingMission = false;
+      else send("mission", { id: myId }); // resend if lost
+    }
     if (s.phase === "question" && pending?.si === s.si) {
       if (s.answered.includes(myId)) pending = null;
       else send("answer", { id: myId, si: s.si, a: pending.a }); // resend if lost
@@ -129,7 +135,9 @@
     const voted = st.phase === "voting" && (st.voted.includes(myId) || pendingVote?.si === st.si);
     const guessed = st.phase === "guess" && (st.guess.guessed.includes(myId) || (pendingGuess?.si === st.si && pendingGuess.gi === st.guess.gi));
     const timeUp = ["question", "voting", "guess"].includes(st.phase) && localEnds - Date.now() <= 0;
-    let key = [st.phase, st.si, answered, voted, timeUp, guessed].join("|");
+    const myMission = st.missions?.[myId], missionDone = !!st.missionDone?.includes(myId);
+    let key = [st.phase, st.si, answered, voted, timeUp, guessed, showMission, missionDone, myMission].join("|");
+    if (st.phase === "missions") key += JSON.stringify(st.missionOk);
     if (st.phase === "guess") key += `|${st.guess.gi}|${st.guess.stage}`;
     if (st.phase === "reveal") key += JSON.stringify(st.reveal.results[myId]);
     if (st.phase === "challenge") key += "|" + [st.ch.stage, st.ch.token, st.ch.alive.includes(myId), st.ch.entrants.includes(myId)].join("|");
@@ -137,8 +145,16 @@
     if (key === viewKey) return updateLive(m);
     viewKey = key;
 
-    let html = `<div class="phead"><span>${esc(m.name)}</span><span id="myscore">${m.score} pts</span></div>`;
+    const peek = myMission && !["lobby", "secret", "missions", "final"].includes(st.phase);
+    let html = `<div class="phead"><span>${esc(m.name)}</span>${peek ? `<button class="peek" id="missionbtn">🤫</button>` : ""}<span id="myscore">${m.score} pts</span></div>`;
     const q = st.q;
+    const missionCard = () => `<div class="mission"><p class="muted">🤫 Your secret mission</p><p class="big">${esc(myMission)}</p>
+      ${missionDone ? `<p class="ok">Done ✓ The host decides at the end.</p>` : `<button class="btn big" id="missiondone">I did it! ✅</button>`}
+      <p class="muted small">Don't let anyone see your screen.</p></div>`;
+    if (peek && showMission) {
+      $app.innerHTML = html + missionCard() + `<button class="link" id="missionbtn">Hide it</button>`;
+      return;
+    }
 
     if (st.phase === "lobby") {
       html += `<div class="center"><h1>You're in! 🎅</h1><p class="muted">Waiting for the host to start…</p>
@@ -187,6 +203,16 @@
       html += `</div>`;
     } else if (st.phase === "reveal") {
       html += revealView(q, m);
+    } else if (st.phase === "secret") {
+      html += myMission
+        ? `<div class="center"><h1>🤫 It's YOU!</h1><p>You're the one with the secret mission. Complete it before the end of the quiz for bonus points.</p>${missionCard()}
+           <p class="muted">Tap 🤫 at the top any time to see it again.</p></div>`
+        : `<div class="center"><h1>🤫</h1><p>Someone has a secret mission… watch out!</p></div>`;
+    } else if (st.phase === "missions") {
+      const ok = st.missionOk?.includes(myId);
+      html += `<div class="center"><h1>🤫 Plot twist…</h1><p>EVERYONE had a secret mission!</p>
+        ${myMission ? `<div class="mission"><p class="muted">Yours was</p><p class="big">${esc(myMission)}</p>
+        <p class="${ok ? "ok" : "muted"}">${ok ? `Completed! +${st.missionPts}` : "Not completed"}</p></div>` : ""}<p class="muted">Eyes on the big screen…</p></div>`;
     } else if (st.phase === "board") {
       html += `<div class="center"><p class="muted">You're in</p><h1 class="huge" id="myrank"></h1>
         <ol class="board small" id="top"></ol><p class="muted">Eyes on the big screen…</p></div>`;
@@ -359,6 +385,8 @@
   $app.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.id === "missionbtn") { showMission = !showMission; return render(); }
+    if (b.id === "missiondone") { pendingMission = true; send("mission", { id: myId }); if (navigator.vibrate) navigator.vibrate(30); showMission = false; return; }
     if (b.id === "leave") { localStorage.removeItem(ROOM_KEY); error = ""; return showJoin(); }
     if (b.dataset.a !== undefined) { const i = Number(b.dataset.a); return submit(i, st.q.type === "faceoff" ? st.q.options[i] : `${L[i]}: ${st.q.options[i]}`); }
     if (b.dataset.vp) return submit(b.dataset.vp, st.q.cands?.find((c) => c.id === b.dataset.vp)?.name || nameOf(b.dataset.vp));

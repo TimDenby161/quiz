@@ -52,6 +52,18 @@ window.QUIZ = {
   title: "The Great Christmas Quiz",
   defaultTime: 20,
 
+  // Secret missions: handed out at the start. The screen says only ONE person has one;
+  // really everyone does. Revealed before the final results, and the host ticks who did it.
+  missionPoints: 500,
+  missions: [
+    "Get someone to wear an item of your clothing",
+    "Get someone to explain to you how to cook Brussels sprouts",
+    "Get at least 3 people to start clapping",
+    "Get someone to rate your outfit out of 10",
+    "Get someone to work out how many gifts there are in total in the 12 Days of Christmas",
+    "Get someone to make a turkey noise",
+  ],
+
   // People who aren't playing but can be voted for and come up in face-offs
   extras: ["Tim", "Ashleigh"],
 
@@ -353,9 +365,8 @@ window.QUIZ = {
     { type: "stopclock" },
     { type: "shout" },
     { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE" },
-    { type: "task", title: "Oh Christmas Tree", task: "Disguise yourself as a Christmas tree using only things in this room. The most convincing tree wins. You may not touch the actual Christmas tree.", time: 90 },
-    { type: "task", title: "Say the Word", task: "Get the host to say the word CHRISTMAS as many times as possible. You may not say it, sing it, spell it or write it yourself. Most times wins.", time: 60 },
-    { type: "task", title: "Pocket Present", task: "Give the host the most impressive Christmas present you can find in your pockets or bag right now. Then explain why it's exactly what they wanted. Best present AND best pitch wins.", time: 45 },
+    { type: "task", title: "Hide the Satsuma", task: "Hide a satsuma somewhere in this room while the host covers their eyes. NOT on your person! Then the host has 30 seconds to find them. The last one found wins.", time: 90 },
+    { type: "task", title: "Spoon Nose", task: "Balance a spoon on your nose. Last spoon standing wins! The host calls it." },
     // More ideas:
     // { type: "task", title: "Hat Trick", task: "Put something on your head that ISN'T a hat", race: true, button: "DONE" },
     // { type: "task", title: "Crack Up", task: "Make the host laugh. No touching.", time: 60 },

@@ -59,6 +59,7 @@
       players: players || {}, kicked: {}, ans: {}, ov: {}, votes: {}, ch: {}, order: {},
       shuf: {}, face: {}, guess: {}, gorder: {}, gi: 0, gstage: "", gEnds: 0,
       endsAt: 0, voteEndsAt: 0, prevRanks: {},
+      missions: null, missionDone: {}, missionOk: {},
     };
   }
   let S;
@@ -101,6 +102,7 @@
     const uniq = [...new Set(picks)].sort((a, b) => b - a);
     uniq.forEach((pos, n) => steps.splice(pos, 0, chs[n]));
     chs.slice(uniq.length).forEach((c) => steps.push(c));
+    if (QZ.missions?.length) steps.unshift({ k: "secret" }); // secret missions are handed out first
     return steps;
   }
 
@@ -274,6 +276,7 @@
     const list = Object.entries(S.players).map(([id, p]) => {
       let score = 0;
       for (let i = 0; i < n; i++) if (revealed(i)) score += pts(i, id);
+      if (missionsShown() && S.missionOk?.[id]) score += MISSION_PTS();
       return { id, name: p.name, score };
     });
     list.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
@@ -292,7 +295,13 @@
   function publicState() {
     const st = step();
     const s = { room: S.room, title: QZ.title, phase: S.phase, si: S.si, players: standings() };
-    if (!st) return s;
+    if (S.missions) {
+      if (S.phase !== "lobby") assignMissions(); // anyone who joined late
+      s.missions = Object.fromEntries(Object.entries(S.missions).map(([id, k]) => [id, QZ.missions[k]]));
+      s.missionDone = Object.keys(S.missionDone || {});
+      if (missionsShown()) { s.missionOk = Object.keys(S.missionOk || {}).filter((id) => S.missionOk[id]); s.missionPts = MISSION_PTS(); }
+    }
+    if (!st || st.k === "secret") return s;
     if (st.k !== "ch") {
       const R = QZ.rounds[st.r];
       s.round = { n: st.r + 1, of: QZ.rounds.length, title: R.title, subtitle: R.subtitle || "" };
@@ -388,7 +397,7 @@
   let conn = null;
   function connect() {
     if (conn) conn.close();
-    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, vote: onVote, guess: onGuess, chres: onChres, hello: broadcast }, (status) => {
+    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, mission: onMission, vote: onVote, guess: onGuess, chres: onChres, hello: broadcast }, (status) => {
       $conn.className = "conn " + (status === "SUBSCRIBED" ? "ok" : "bad");
       $conn.textContent = status === "SUBSCRIBED" ? "Live" : "Reconnecting…";
       if (status === "SUBSCRIBED") broadcast();
@@ -505,6 +514,27 @@
   // =====================================================================
   //  Host actions
   // =====================================================================
+  // =====================================================================
+  //  Secret missions: everyone gets one, but the screen says only one person has
+  // =====================================================================
+  const MISSION_PTS = () => QZ.missionPoints || 500;
+  function assignMissions() {
+    S.missions ||= {};
+    const used = {};
+    Object.values(S.missions).forEach((k) => { used[k] = (used[k] || 0) + 1; });
+    shuffle(playerIds()).forEach((id) => {
+      if (S.missions[id] !== undefined) return;
+      const k = shuffle(QZ.missions.map((_, i) => i)).sort((a, b) => (used[a] || 0) - (used[b] || 0))[0];
+      S.missions[id] = k; used[k] = (used[k] || 0) + 1;
+    });
+  }
+  function onMission({ id }) {
+    if (!S.missions || S.missions[id] === undefined || S.phase === "missions" || S.phase === "final") return;
+    (S.missionDone ||= {})[id] = true;
+    save(); broadcast();
+  }
+  const missionsShown = () => S.phase === "missions" || S.phase === "final";
+
   function start() {
     S.steps = buildSteps();
     S.si = -1;
@@ -514,8 +544,13 @@
     Music.stop();
     S.si++;
     const st = step();
-    if (!st) { S.phase = "final"; save(); render(); broadcast(); return; }
-    if (st.k === "round") S.phase = "round";
+    if (!st) {
+      if (S.missions && S.phase !== "missions") { S.phase = "missions"; S.missionOk = { ...(S.missionDone || {}) }; }
+      else S.phase = "final";
+      save(); render(); broadcast(); return;
+    }
+    if (st.k === "secret") { S.phase = "secret"; assignMissions(); }
+    else if (st.k === "round") S.phase = "round";
     else if (st.k === "q") {
       const q = curQ(), si = S.si;
       S.phase = "question";
@@ -1022,6 +1057,21 @@
     } else if (S.phase === "board") {
       html = `${header()}<h1 class="title">Leaderboard</h1>${boardList(standings().slice(0, 12), true)}
         <div class="actions"><button id="primary" class="btn big">${step(S.si + 1) ? "Keep going" : "Final results"}</button></div>`;
+    } else if (S.phase === "secret") {
+      html = `<div class="chbanner secret">🤫 TOP SECRET 🤫</div><h1 class="title huge-title">Secret mission</h1>
+        <p class="sub">ONE of you has just been sent a secret mission on your phone.</p>
+        <p class="sub">Complete it before the end of the quiz, without getting caught, for <b>${MISSION_PTS()} bonus points</b>.</p>
+        <p class="muted center-text">Nobody else knows who it is… keep your eyes open 👀</p>
+        <div class="actions"><button id="primary" class="btn big">On with the quiz</button></div>`;
+    } else if (S.phase === "missions") {
+      const rows = playerIds().map((id) => {
+        const ok = !!S.missionOk?.[id], said = !!S.missionDone?.[id];
+        return `<li><span class="pname">${Q.avatar(nameOf(id), "small")}${esc(nameOf(id))}</span><span class="mtext">${esc(QZ.missions[S.missions[id]] || "")}${said ? ` <em class="muted">(says they did it)</em>` : ""}</span>
+          <button class="tie ${ok ? "on" : ""}" data-mission="${esc(id)}">${ok ? `✓ +${MISSION_PTS()}` : "✗"}</button></li>`;
+      }).join("");
+      html = `<h1 class="title">🤫 Plot twist…</h1><p class="sub">EVERYONE had a secret mission!</p>
+        <ol class="missionlist">${rows}</ol><p class="muted small center-text">Tap ✓ / ✗ to decide who really did it</p>
+        <div class="actions"><button id="primary" class="btn big">Final results</button></div>`;
     } else if (S.phase === "final") {
       const s = standings();
       const pod = [s[1], s[0], s[2]].map((p, i) => p ? `
@@ -1238,6 +1288,8 @@
   function primary() {
     switch (S.phase) {
       case "lobby": return start();
+      case "secret": return advance();
+      case "missions": S.phase = "final"; save(); render(); broadcast(); return;
       case "round": return advance();
       case "question": return endQuestion();
       case "voting": return reveal();
@@ -1263,6 +1315,7 @@
     if (!t || t.disabled) return;
     if (t.dataset.kick) return kick(t.dataset.kick);
     if (t.dataset.toggle) return toggle(t.dataset.toggle);
+    if (t.dataset.mission) { S.missionOk[t.dataset.mission] = !S.missionOk[t.dataset.mission]; save(); render(); return broadcast(); }
     if (t.dataset.tie) { const cs = curCh(); const ties = (cs.ties ||= {}); ties[t.dataset.tie] = !ties[t.dataset.tie]; save(); return render(); }
     if (t.id === "primary") return primary();
     if (t.id === "replay") return Music.replay();
