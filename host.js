@@ -129,6 +129,7 @@
 
   function answerText(q, si = S.si) {
     switch (q.type) {
+      case "tension": return `10th: ${[].concat(q.list[9])[0]}`;
       case "choice": return q.options[q.answer];
       case "text": {
         const first = partsOf(q).map((p) => p[0] || "");
@@ -175,6 +176,16 @@
     });
     return c / parts.length;
   }
+  // "aim for 10th": where an answer sits on the hidden list (1-based), or 0 if it isn't on it
+  const NUMWORDS = /^(the )?(\d+(st|nd|rd|th)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b\s*/i;
+  function tensionRank(q, given) {
+    const g = String(Array.isArray(given) ? given[0] : given || "").trim();
+    const tries = [g, g.replace(NUMWORDS, "")];
+    const k = q.list.findIndex((entry) => tries.some((t) => Q.isMatch(t, [].concat(entry))));
+    return k + 1;
+  }
+  const tensionPts = (rank) => (!rank ? 0 : rank <= 10 ? rank * 100 : -(rank - 10) * 200);
+
   function frac(si, id) { // 0..1, how right
     const q = qOf(step(si));
     const ov = S.ov[si]?.[id];
@@ -184,6 +195,7 @@
     switch (q.type) {
       case "choice": return a.a === q.answer ? 1 : 0;
       case "text": return textFrac(q, a.a);
+      case "tension": return tensionPts(tensionRank(q, a.a)) > 0 ? 1 : 0;
       case "about": { const t = aboutAnswer(si); return t !== null && id !== aboutTarget(si) && a.a === t ? 1 : 0; }
       case "match": { const left = S.shuf[si].left; return a.a.filter((k, r) => k === left[r]).length / left.length; }
       case "order": return a.a.filter((k, pos) => k === pos).length / a.a.length;
@@ -236,6 +248,7 @@
       case "whowrote": return whoWroteScore(si, id);
       case "number": { if (!a) return 0; const { places, N } = numberPlaces(si); return placePts(N, places[id]); }
       case "match": case "order": return Math.round(1000 * frac(si, id));
+      case "tension": return a ? tensionPts(tensionRank(q, a.a)) : 0;
       case "about":
         if (id === aboutTarget(si)) {
           const t = aboutAnswer(si);
@@ -290,7 +303,8 @@
       if (["question", "voting", "guess", "reveal"].includes(S.phase)) {
         s.q = {
           type: q.type, q: q.q, options: optionsFor(q, si), image: q.image || null, hat: q.hat || null,
-          time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1, labels: q.labels || null,
+          time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1, labels: q.labels || (q.type === "tension" ? ["Your answer"] : null),
+          listLen: q.type === "tension" ? q.list.length : null,
           view: q.type === "pin" ? q.view || "world" : null, person: q.person || null,
           target: isAbout(q) ? aboutTarget(si) : null, fixed: fixedAbout(q), audio: !!(q.audio || q.clip), unit: q.unit || "",
           faceIds: q.type === "faceoff" ? S.face[si] : null,
@@ -339,8 +353,10 @@
       r.results[id] = { answered: !!a, frac: frac(si, id), pts: pts(si, id) };
       if (q.type === "pin" && a) r.results[id].km = Math.round(pinKm(q, a.a));
       if (q.type === "number" && a) r.results[id].guess = a.a;
+      if (q.type === "tension" && a) Object.assign(r.results[id], { rank: tensionRank(q, a.a), said: a.a[0] });
     }
     if (q.type === "choice") r.answer = q.answer;
+    if (q.type === "tension") r.answerText = [].concat(q.list[9])[0];
     if (q.type === "pin") Object.assign(r, { lat: q.lat, lon: q.lon });
     if (["vote", "poll", "faceoff"].includes(q.type)) {
       r.counts = choiceCounts(si); r.top = topChoices(si);
@@ -405,6 +421,10 @@
       case "faceoff":
         a = Number(a);
         if (!Number.isInteger(a) || a < 0 || a >= (S.face[si] || []).length) return;
+        break;
+      case "tension":
+        a = [String((Array.isArray(a) ? a[0] : a) || "").trim().slice(0, 80)];
+        if (!a[0]) return;
         break;
       case "text": {
         const n = partsOf(q).length;
@@ -889,6 +909,7 @@
       case "vote": return `<p class="typehint">Vote on your phone 🗳️</p>`;
       case "funny": return `<p class="typehint">Type your funniest answer on your phone ✍️</p>`;
       case "whowrote": return `<p class="typehint">Type your answer on your phone. It'll be shown anonymously, then everyone guesses who wrote it 🕵️</p>`;
+      case "tension": return `<p class="typehint">🎯 There are ${q.list.length} answers on the list. Aim for <b>number 10</b>.<br>#1–10 score 100–1000 · #11–${q.list.length} LOSE 200–${(q.list.length - 10) * 200} · not on the list: 0</p>`;
       case "number": return `<p class="typehint">Type a number on your phone. Closest wins${q.unit ? ` (in ${esc(q.unit)})` : ""}</p>`;
       case "match": {
         const sh = S.shuf[si];
@@ -1029,6 +1050,16 @@
       case "faceoff": {
         const opts = optionsFor(q, si), top = topChoices(si);
         return `${top.length === 1 ? Q.avatar(opts[top[0]], "winner") : ""}<p class="answer">${top.length === 1 ? `<b>${esc(opts[top[0]])}</b> wins, obviously` : "It's a draw!"}</p>${countsBars(opts, top)}`;
+      }
+      case "tension": {
+        const by = {}, off = [];
+        Object.entries(ans).forEach(([id, a]) => { const k = tensionRank(q, a.a); if (k) (by[k] ||= []).push(id); else off.push(`${nameOf(id)} (“${a.a[0]}”)`); });
+        const rows = q.list.map((entry, i) => {
+          const k = i + 1, who = by[k] || [], p = tensionPts(k);
+          return `<li class="${k === 10 ? "ten" : k > 10 ? "neg" : ""}"><span class="rank">${k}</span><span class="tname">${esc([].concat(entry)[0])}</span>
+            <span class="twho">${esc(who.map(nameOf).join(", "))}</span><span class="tpts">${p > 0 ? "+" : ""}${p}</span></li>`;
+        }).join("");
+        return `<ol class="tlist">${rows}</ol>${off.length ? `<p class="muted small center-text">Not on the list (0): ${esc(off.join(", "))}</p>` : ""}`;
       }
       case "text": {
         const rows = Object.entries(S.players).map(([id, p]) => {

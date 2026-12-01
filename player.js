@@ -145,7 +145,7 @@
       const sitOut = q.type === "about" && q.fixed && q.target === myId;
       html += `<div class="pq ${q.type === "pin" ? "pinq" : ""}"><div class="qnum">${esc(st.round.title)} · ${st.qn}/${st.qof}</div>
         <div class="tbar"><span id="tfill"></span></div>
-        <h2 class="question">${esc(q.q)}</h2>${q.audio ? `<p class="muted center-text">🔊 Listen to the host screen</p>` : ""}${Q.picture(q)}`;
+        <h2 class="question">${esc(q.q)}</h2>${q.type === "tension" ? `<p class="muted center-text">🎯 Aim for #10. #1–10 score 100–1000 · #11–${q.listLen} LOSE points</p>` : ""}${q.audio ? `<p class="muted center-text">🔊 Listen to the host screen</p>` : ""}${Q.picture(q)}`;
       if (sitOut) html += `<div class="locked"><p>This one's about you 😏</p><p class="muted">Sit back and watch them guess. You get 100 points for everyone who gets you right.</p></div>`;
       else if (answered) html += `<div class="locked"><p>Locked in ✓</p><p class="mine">${esc(myShown?.si === st.si ? myShown.text : "")}</p><p class="muted">Waiting for everyone else…</p></div>`;
       else if (timeUp) html += `<div class="locked"><p>Time's up! ⏰</p></div>`;
@@ -214,7 +214,7 @@
       }
       case "faceoff":
         return `<div class="faceoff phone">${q.options.map((n, i) => `<button class="fo o${i}" data-a="${i}">${Q.avatar(n, "big", q.cands?.[i]?.photo)}${esc(n)}${q.faceIds?.[i] === myId ? " (you!)" : ""}</button>`).join(`<div class="vs">VS</div>`)}</div>`;
-      case "text": {
+      case "tension": case "text": {
         const boxes = Array.from({ length: q.parts }, (_, i) =>
           `<input class="tans" maxlength="80" placeholder="${esc(q.labels?.[i] || (q.parts > 1 ? `Answer ${i + 1}` : "Type your answer"))}" autocapitalize="sentences" enterkeyhint="${i === q.parts - 1 ? "send" : "next"}">`).join("");
         return `<form id="textform" class="textform" autocomplete="off">${boxes}<button class="btn big" type="submit">Submit</button></form>`;
@@ -284,6 +284,12 @@
       case "number":
         return banner(mine.pts > 600 ? "right" : mine.pts > 0 ? "half" : mine.answered ? "wrong" : "none",
           mine.answered ? `You said ${esc(mine.guess)}` : "No answer", `<p>The answer was</p><p class="big">${esc(r.answerText)}</p>`);
+      case "tension": {
+        const k = mine.rank || 0, p = mine.pts || 0;
+        return `<div class="result ${!mine.answered ? "none" : p > 0 ? (k === 10 ? "right" : "half") : "wrong"}"><h1>${!mine.answered ? "No answer" : !k ? "Not on the list" : k === 10 ? "🎯 Bang on #10!" : `#${k}`}</h1>
+          ${mine.answered && k ? `<p class="plus">${p > 0 ? "+" : ""}${p}</p>` : ""}${mine.said ? `<p class="muted">You said “${esc(mine.said)}”</p>` : ""}
+          <p>Number 10 was</p><p class="big">${esc(r.answerText)}</p><p class="muted" id="rankline"></p></div>`;
+      }
       case "match": case "order": {
         const n = Math.round(mine.frac * (q.type === "match" ? q.left.length : q.items.length));
         const of = q.type === "match" ? q.left.length : q.items.length;

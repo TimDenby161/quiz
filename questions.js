@@ -20,6 +20,8 @@
 //             Add a photo to a pair: ["Name", "Sport", "images/name.jpg"]
 //             faces: true  shows only the photos (names appear at the reveal)
 //  order      Drag into order        { type: "order", q: "...", items: [first ... last], top: "Smallest", bottom: "Biggest" }
+//  tension    Aim for number 10 on a hidden list (#1–10 score 100–1000, #11+ lose 200 each step, not on it 0)
+//             { type: "tension", q: "...", list: [["First"], ["Second", "alt name"], ... ] }   (10–15 entries, in order)
 //  vote       Most likely to…        { type: "vote", q: "Who is most likely to ...?" }   (players + extras)
 //  poll       Side with the majority { type: "poll", q: "...", options: ["A", "B"] }
 //  faceoff    Two random people (players + extras), majority wins   { type: "faceoff", q: "Who would win a ...?" }
@@ -237,49 +239,41 @@ window.QUIZ = {
 
     // ------------------------------------------------------------------
     {
-      title: "Sleigh Ride to Glory",
-      subtitle: "The festive sport round",
-      time: 30,
+      title: "Tension",
+      subtitle: "Aim for number 10. Go too far and it costs you.",
+      time: 60,
       questions: [
         {
-          type: "match", q: "Who's under the Santa hat? Line each face up with their sport", time: 45, faces: true,
-          pairs: [
-            ["Ronnie O'Sullivan", "Snooker", "images/athletes/osullivan.jpg"],
-            ["Phil Taylor", "Darts", "images/athletes/taylor.jpg"],
-            ["Tom Daley", "Diving", "images/athletes/daley.jpg"],
-            ["Jenson Button", "Formula 1", "images/athletes/button.jpg"],
-            ["Steve Redgrave", "Rowing", "images/athletes/redgrave.jpg"],
+          type: "tension", q: "The 12 Days of Christmas: name a gift from the song (in order of the days)",
+          list: [
+            ["Partridge in a pear tree", "Partridge", "Pear tree"], ["Turtle doves", "Doves"], ["French hens", "Hens"], ["Calling birds", "Colly birds"],
+            ["Gold rings", "Golden rings", "Rings"], ["Geese a-laying", "Geese"], ["Swans a-swimming", "Swans"], ["Maids a-milking", "Maids", "Milkmaids"],
+            ["Ladies dancing", "Ladies"], ["Lords a-leaping", "Lords"], ["Pipers piping", "Pipers"], ["Drummers drumming", "Drummers"],
           ],
         },
-        { type: "text", q: "Name the sports star: 🐯 🌳 ⛳", accept: ["Tiger Woods", "Tiger"] },
-        { type: "number", q: "How long is a cricket pitch?", answer: 22, unit: "yards" },
         {
-          type: "order", q: "Put these balls in order of size", time: 40,
-          items: ["Table tennis ball", "Golf ball", "Snooker ball", "Tennis ball", "Cricket ball"], top: "Smallest", bottom: "Biggest",
-        },
-        {
-          type: "choice", q: "Where is the darts World Championship played over Christmas?",
-          options: ["Wembley Arena", "Blackpool Tower", "Alexandra Palace", "Lakeside"], answer: 2,
-        },
-        {
-          type: "match", q: "Line each star up with their sport. Harder this time!", time: 45,
-          pairs: [
-            ["Eddie 'the Eagle' Edwards", "Ski jumping", "images/athletes/edwards.jpg"],
-            ["Lizzy Yarnold", "Skeleton", "images/athletes/yarnold.jpg"],
-            ["Jonny Wilkinson", "Rugby", "images/athletes/wilkinson.jpg"],
-            ["Martina Navratilova", "Tennis", "images/athletes/navratilova.jpg"],
-            ["Laura Kenny", "Cycling", "images/athletes/kenny.jpg"],
+          type: "tension", q: "The biggest countries in the world by area",
+          list: [
+            ["Russia"], ["Canada"], ["United States", "USA", "US", "America", "United States of America"], ["China"], ["Brazil"], ["Australia"], ["India"],
+            ["Argentina"], ["Kazakhstan"], ["Algeria"], ["DR Congo", "Democratic Republic of the Congo", "DRC", "Congo"], ["Saudi Arabia"],
+            ["Mexico"], ["Indonesia"], ["Sudan"],
           ],
         },
-        { type: "text", q: "Name the sports star: 🦋 🐝 🥊", accept: ["Muhammad Ali", "Ali", "Cassius Clay"] },
-        { type: "number", q: "How wide is a football goal?", answer: 24, unit: "feet" },
         {
-          type: "order", q: "Put these balls in order of weight", time: 40,
-          items: ["Table tennis ball", "Golf ball", "Tennis ball", "Cricket ball", "Football"], top: "Lightest", bottom: "Heaviest",
+          type: "tension", q: "The NATO phonetic alphabet, from A",
+          list: [["Alpha", "Alfa"], ["Bravo"], ["Charlie"], ["Delta"], ["Echo"], ["Foxtrot"], ["Golf"], ["Hotel"], ["India"], ["Juliet", "Juliett"],
+            ["Kilo"], ["Lima"], ["Mike"], ["November"], ["Oscar"]],
         },
         {
-          type: "choice", q: "Which famous horse race is run at Kempton Park every Boxing Day?",
-          options: ["The Grand National", "The King George VI Chase", "The Gold Cup", "The Boxing Day Derby"], answer: 1,
+          type: "tension", q: "The periodic table: the elements in order, from hydrogen",
+          list: [["Hydrogen"], ["Helium"], ["Lithium"], ["Beryllium"], ["Boron"], ["Carbon"], ["Nitrogen"], ["Oxygen"], ["Fluorine"], ["Neon"],
+            ["Sodium"], ["Magnesium"], ["Aluminium", "Aluminum"], ["Silicon"], ["Phosphorus"]],
+        },
+        {
+          type: "tension", q: "US presidents, in order, from the first",
+          list: [["George Washington", "Washington"], ["John Adams"], ["Thomas Jefferson", "Jefferson"], ["James Madison", "Madison"], ["James Monroe", "Monroe"],
+            ["John Quincy Adams", "Quincy Adams"], ["Andrew Jackson", "Jackson"], ["Martin Van Buren", "Van Buren"], ["William Henry Harrison"], ["John Tyler", "Tyler"],
+            ["James K. Polk", "James Polk", "Polk"], ["Zachary Taylor", "Taylor"], ["Millard Fillmore", "Fillmore"], ["Franklin Pierce", "Pierce"], ["James Buchanan", "Buchanan"]],
         },
       ],
     },
