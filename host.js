@@ -270,7 +270,7 @@
           type: q.type, q: q.q, options: optionsFor(q, si), image: q.image || null, hat: q.hat || null,
           time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1,
           view: q.type === "pin" ? q.view || "world" : null, person: q.person || null,
-          target: isAbout(q) ? aboutTarget(si) : null, fixed: fixedAbout(q), audio: !!q.audio, unit: q.unit || "",
+          target: isAbout(q) ? aboutTarget(si) : null, fixed: fixedAbout(q), audio: !!(q.audio || q.clip), unit: q.unit || "",
           faceIds: q.type === "faceoff" ? S.face[si] : null,
         };
         if (q.type === "match") {
@@ -471,7 +471,8 @@
       if (q.type === "order") S.shuf[si] = { items: shuffle(q.items.map((_, i) => i)) };
       if (q.type === "faceoff") S.face[si] = shuffle(playerIds()).slice(0, 2);
       S.endsAt = Date.now() + qTime(st) * 1000;
-      if (q.audio) Music.play(q.audio);
+      if (q.clip) Music.playUrl(`${q.clip}.mp3`);
+      else if (q.audio) Music.play(q.audio);
     } else if (st.k === "ch") {
       S.phase = "challenge";
       const c = chOf(st);
@@ -510,7 +511,8 @@
   function reveal() {
     S.phase = "reveal";
     const q = curQ();
-    if (q.audio) Music.play(q.audio, true); // play the real thing
+    if (q.clip) Music.playUrl(`${q.clip}-reveal.mp3`); // play the real thing
+    else if (q.audio) Music.play(q.audio, true); // play the real thing
     save(); render(); broadcast();
   }
   function afterStep() {
@@ -736,7 +738,7 @@
     function needed() {
       const songs = [];
       QZ.rounds.forEach((r) => r.questions.forEach((q) => {
-        if (!q.audio) return;
+        if (!q.audio || q.clip) return;
         (Array.isArray(q.audio) ? q.audio : [q.audio]).forEach((a) => songs.push(a.song));
       }));
       return [...new Set(songs)];
@@ -796,8 +798,28 @@
         playing.push(src);
       }
     }
-    const replay = () => lastSpec && play(lastSpec.spec, lastSpec.plain);
-    return { loadSaved, add, clear, needed, fileFor, play, stop, replay, has: () => Object.keys(files).length };
+    // a ready-made clip from the site (made by tools/make-clips.js)
+    const urlBuffers = {};
+    async function playUrl(url) {
+      stop();
+      lastSpec = { url };
+      const c = ac();
+      await c.resume();
+      try {
+        if (!urlBuffers[url]) urlBuffers[url] = fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).then((a) => c.decodeAudioData(a));
+        const b = await urlBuffers[url];
+        if (lastSpec?.url !== url) return; // moved on while loading
+        const src = c.createBufferSource();
+        src.buffer = b;
+        src.connect(c.destination);
+        src.start();
+        playing.push(src);
+      } catch { delete urlBuffers[url]; }
+    }
+    // fetch a clip ahead of time so it starts instantly
+    const preload = (url) => { if (!urlBuffers[url]) urlBuffers[url] = fetch(url).then((r) => r.arrayBuffer()).then((a) => ac().decodeAudioData(a)).catch(() => { delete urlBuffers[url]; }); };
+    const replay = () => lastSpec && (lastSpec.url ? playUrl(lastSpec.url) : play(lastSpec.spec, lastSpec.plain));
+    return { loadSaved, add, clear, needed, fileFor, play, playUrl, preload, stop, replay, has: () => Object.keys(files).length };
   })();
 
   // =====================================================================
@@ -893,7 +915,7 @@
         <div class="actions"><button id="primary" class="btn big">Let's go</button></div></div>`;
     } else if (S.phase === "question") {
       const answered = Object.keys(S.ans[S.si] || {}).length;
-      const missingAudio = q.audio && (Array.isArray(q.audio) ? q.audio : [q.audio]).some((a) => !Music.fileFor(a.song));
+      const missingAudio = !q.clip && q.audio && (Array.isArray(q.audio) ? q.audio : [q.audio]).some((a) => !Music.fileFor(a.song));
       html = `${header()}
         <div class="timer" id="timer"></div>
         <h1 class="question">${esc(q.q)}</h1>
@@ -902,7 +924,7 @@
         ${questionBody(q)}
         <div class="actions">
           <span class="count">${answered} / ${answerers(S.si).length} answered</span>
-          ${q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
+          ${q.audio || q.clip ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
           <button id="primary" class="btn">${q.type === "funny" ? "Start voting" : q.type === "whowrote" ? "Start guessing" : "Reveal answer"}</button>
         </div>`;
     } else if (S.phase === "voting") {
@@ -931,7 +953,7 @@
         <div class="actions"><button id="primary" class="btn">${shown ? (S.gi + 1 < n ? "Next one" : "Show scores") : "Reveal who wrote it"}</button></div>`;
     } else if (S.phase === "reveal") {
       html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${q.type === "pin" ? "" : Q.picture(q)}${revealBody(q)}${q.quote ? `<div class="bigquote small">“${esc(q.quote)}”</div>` : ""}
-        <div class="actions">${q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
+        <div class="actions">${q.audio || q.clip ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
         <button id="primary" class="btn">${nextLabel()}</button></div>`;
     } else if (S.phase === "challenge") {
       html = challengeView();
@@ -1199,6 +1221,7 @@
   });
 
   Music.loadSaved().then(() => { if (S.phase === "lobby") render(); });
+  QZ.rounds.forEach((r) => r.questions.forEach((q) => { if (q.clip) { Music.preload(`${q.clip}.mp3`); Music.preload(`${q.clip}-reveal.mp3`); } }));
   connect();
   render();
 })();

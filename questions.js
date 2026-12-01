@@ -34,6 +34,8 @@
 //    quote: "..."                   a quote shown under the answer at the reveal
 //    hat: true                      draw a Santa hat on the picture
 //         or { x: 50, y: 10, size: 30, rot: -15 }  to move it (% of picture)
+//    clip: "clips/r2q1"             play ready-made clips instead (clips/r2q1.mp3, and -reveal.mp3 at the reveal).
+//                                   Make them with: node tools/make-clips.js (full songs go in songs/)
 //    audio: { song: "last christmas", effect: "reverse", start: 40, length: 12 }
 //       song   = part of the audio file's name (choose the files on the host screen)
 //       effect = "normal" | "reverse" | "chipmunk" | "slow" | "underwater" | "intro"
@@ -134,24 +136,24 @@ window.QUIZ = {
       subtitle: "Christmas songs, horribly mangled. Type the song title.",
       time: 30,
       questions: [
-        { type: "text", q: "🔄 BACKWARDS. Name the song.", audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 }, accept: ["Last Christmas"] },
+        { type: "text", q: "🔄 BACKWARDS. Name the song.", clip: "clips/r2q1", audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 }, accept: ["Last Christmas"] },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", time: 40,
-          audio: [{ song: "all i want for christmas", start: 55, length: 15 }, { song: "merry xmas everybody", start: 50, length: 15 }],
-          parts: [["All I Want for Christmas Is You", "All I Want for Christmas"], ["Merry Xmas Everybody", "Merry Christmas Everybody"]],
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", clip: "clips/r2q2", time: 40,
+          audio: [{ song: "war is over", start: 50, length: 15 }, { song: "merry xmas everybody", start: 50, length: 15 }],
+          parts: [["Happy Xmas (War Is Over)", "War Is Over", "Happy Xmas", "Happy Christmas"], ["Merry Xmas Everybody", "Merry Christmas Everybody"]],
         },
-        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", audio: { song: "fairytale of new york", effect: "chipmunk", start: 60, length: 12 }, accept: ["Fairytale of New York", "Fairy Tale of New York"] },
-        { type: "text", q: "🌊 UNDERWATER. Name the song.", audio: { song: "driving home for christmas", effect: "underwater", start: 35, length: 14 }, accept: ["Driving Home for Christmas"] },
-        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", audio: { song: "rockin' around the christmas tree", effect: "intro" }, accept: ["Rockin' Around the Christmas Tree", "Rocking Around the Christmas Tree"] },
-        { type: "text", q: "🐌 SLOOOOW. Name the song.", audio: { song: "santa tell me", effect: "slow", start: 40, length: 10 }, accept: ["Santa Tell Me"] },
-        { type: "text", q: "🔄 BACKWARDS. Name the song.", audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 }, accept: ["Do They Know It's Christmas", "Do They Know Its Christmas", "Band Aid"] },
+        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", clip: "clips/r2q3", audio: { song: "fairytale of new york", effect: "chipmunk", start: 60, length: 12 }, accept: ["Fairytale of New York", "Fairy Tale of New York"] },
+        { type: "text", q: "🌊 UNDERWATER. Name the song.", clip: "clips/r2q4", audio: { song: "driving home for christmas", effect: "underwater", start: 35, length: 14 }, accept: ["Driving Home for Christmas"] },
+        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", clip: "clips/r2q5", audio: { song: "mary's boy child", effect: "intro" }, accept: ["Mary's Boy Child", "Mary's Boy Child Oh My Lord"] },
+        { type: "text", q: "🐌 SLOOOOW. Name the song.", clip: "clips/r2q6", audio: { song: "spaceman came", effect: "slow", start: 40, length: 10 }, accept: ["A Spaceman Came Travelling", "Spaceman Came Travelling", "A Spaceman Came Traveling"] },
+        { type: "text", q: "🔄 BACKWARDS. Name the song.", clip: "clips/r2q7", audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 }, accept: ["Do They Know It's Christmas", "Do They Know Its Christmas", "Band Aid"] },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", time: 40,
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs.", clip: "clips/r2q8", time: 40,
           audio: [{ song: "step into christmas", start: 30, length: 15 }, { song: "i wish it could be christmas every", start: 40, length: 15 }],
           parts: [["Step Into Christmas"], ["I Wish It Could Be Christmas Everyday", "I Wish It Could Be Christmas Every Day"]],
         },
-        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 12 }, accept: ["Stay Another Day"] },
-        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", audio: { song: "wonderful christmastime", effect: "intro" }, accept: ["Wonderful Christmastime", "Wonderful Christmas Time"] },
+        { type: "text", q: "🐿️ CHIPMUNK. Name the song.", clip: "clips/r2q9", audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 12 }, accept: ["Stay Another Day"] },
+        { type: "text", q: "⚡ FIRST SECOND ONLY. Name the song.", clip: "clips/r2q10", audio: { song: "wonderful christmastime", effect: "intro" }, accept: ["Wonderful Christmastime", "Wonderful Christmas Time"] },
       ],
     },
 

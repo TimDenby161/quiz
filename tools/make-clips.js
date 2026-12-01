@@ -1,0 +1,76 @@
+// Makes the ready-to-play music clips for questions that have both `audio` and `clip`.
+//
+//   1. Put the full songs in songs/ (it is git-ignored, so they never get uploaded).
+//   2. Run:  node tools/make-clips.js
+//
+// For each question it writes <clip>.mp3 (the effect, played with the question)
+// and <clip>-reveal.mp3 (the plain song, played at the reveal). Needs ffmpeg.
+
+const fs = require("fs");
+const path = require("path");
+const { execFileSync, spawnSync } = require("child_process");
+
+const root = path.join(__dirname, "..");
+global.window = {};
+require(path.join(root, "questions.js"));
+const QUIZ = window.QUIZ;
+
+const songsDir = path.join(root, "songs");
+const songFiles = fs.readdirSync(songsDir).filter((f) => /\.(mp3|m4a|aac|wav|ogg|flac)$/i.test(f));
+
+// same idea as the host's matching, but apostrophes are dropped so "Marys" matches "mary's"
+const norm = (s) => String(s).toLowerCase().replace(/['’]/g, "").replace(/&/g, " and ")
+  .replace(/[^a-z0-9 ]+/g, " ").replace(/\b(the|a|an)\b/g, " ").replace(/\s+/g, " ").trim();
+function fileFor(song) {
+  const f = songFiles.find((k) => norm(k.replace(/\.[a-z0-9]+$/i, "")).includes(norm(song)));
+  if (!f) throw new Error(`No file in songs/ for "${song}"`);
+  return path.join(songsDir, f);
+}
+
+const ff = (args) => execFileSync("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", ...args]);
+
+// where the music actually starts (skips leading silence quieter than -35 dB)
+function soundStart(file) {
+  const log = spawnSync("ffmpeg", ["-hide_banner", "-t", "60", "-i", file, "-af", "silencedetect=noise=-35dB:d=0.3", "-f", "null", "-"]).stderr.toString();
+  const start = log.match(/silence_start: ([\d.]+)/), end = log.match(/silence_end: ([\d.]+)/);
+  return start && Number(start[1]) < 0.05 && end ? Number(end[1]) : 0;
+}
+
+// one part of a clip: trim + effect, as an ffmpeg filter on input [i]
+function partFilter(i, a, file, plain) {
+  const effect = plain ? "normal" : a.effect || "normal";
+  const intro = a.effect === "intro";
+  let start = a.start ?? (intro ? 0 : 30);
+  if (intro) start += soundStart(file);
+  let length = a.length ?? (intro ? 1.5 : 12);
+  if (plain) length = Math.max(length, 12);
+  const f = [`atrim=start=${start}:duration=${length}`, "asetpts=PTS-STARTPTS", "aresample=44100"];
+  if (effect === "reverse") f.push("areverse");
+  if (effect === "chipmunk") f.push("asetrate=44100*1.75", "aresample=44100");
+  if (effect === "slow") f.push("asetrate=44100*0.6", "aresample=44100");
+  if (effect === "underwater") f.push("lowpass=f=380", "lowpass=f=380", "volume=2.5");
+  return `[${i}:a]${f.join(",")}[p${i}]`;
+}
+
+function make(parts, out, plain) {
+  const files = parts.map((a) => fileFor(a.song));
+  const chains = parts.map((a, i) => partFilter(i, a, files[i], plain));
+  const mix = parts.length > 1
+    ? `${parts.map((_, i) => `[p${i}]`).join("")}amix=inputs=${parts.length}:duration=longest:normalize=0,volume=0.75[m]`
+    : `[p0]anull[m]`;
+  const filter = `${chains.join(";")};${mix};[m]loudnorm=I=-14:TP=-1.5,afade=t=in:d=0.05,areverse,afade=t=in:d=0.3,areverse[o]`;
+  ff([...files.flatMap((f) => ["-i", f]), "-filter_complex", filter, "-map", "[o]", "-ac", "2", "-b:a", "160k", out]);
+}
+
+let made = 0;
+QUIZ.rounds.forEach((r) => r.questions.forEach((q) => {
+  if (!q.audio || !q.clip) return;
+  const parts = Array.isArray(q.audio) ? q.audio : [q.audio];
+  const base = path.join(root, q.clip);
+  fs.mkdirSync(path.dirname(base), { recursive: true });
+  make(parts, `${base}.mp3`, false);
+  make(parts, `${base}-reveal.mp3`, true);
+  console.log(`${q.clip}  ←  ${parts.map((a) => path.basename(fileFor(a.song))).join(" + ")}`);
+  made++;
+}));
+console.log(`${made} questions done.`);
