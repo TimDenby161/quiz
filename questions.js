@@ -50,20 +50,21 @@ window.QUIZ = {
     {
       title: "Do the Robots Know Us?",
       subtitle: "We asked AI about your friends. Oh dear.",
-      time: 60,
+      time: 120,
       questions: [
-        // PLACEHOLDERS: replace with the real ones when you send the photos.
         {
           type: "choice",
-          q: "What did Claude say was nice about this person?",
-          options: ["Real compliment goes here", "Fake one", "Fake two", "Fake three"],
-          answer: 0,
+          q: "I asked Gemini what is happening here. What did it say?",
+          image: "images/friends/magic-trick.jpg",
+          options: ["A drunken piggyback race", "A magic trick", "A wrestling move gone wrong", "Someone looking for a lost phone"],
+          answer: 1,
         },
         {
           type: "choice",
-          q: "What did Grok think this person did for work?",
-          options: ["Grok's real answer goes here", "Fake one", "Fake two", "Fake three"],
-          answer: 0,
+          q: "We asked DeepSeek what is happening here. What did it say?",
+          image: "images/friends/playful-prank.jpg",
+          options: ["Two people racing to be first through a door", "Someone being stopped from leaving a party", "A rescue from a stuck door", "A playful prank"],
+          answer: 3,
         },
       ],
     },
