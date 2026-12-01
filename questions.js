@@ -158,7 +158,7 @@ window.QUIZ = {
         },
         {
           type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q4",
-          audio: { song: "driving home for christmas", effect: "chipmunk", rate: 2.3, start: 35, length: 10 },
+          audio: { song: "driving home for christmas", effect: "chipmunk", rate: 2.3, start: 35, length: 27.6 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Driving Home for Christmas", "Driving Home"], ["Chris Rea"]],
         },
@@ -188,7 +188,7 @@ window.QUIZ = {
         },
         {
           type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q9",
-          audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 12 },
+          audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 21 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Stay Another Day"], ["East 17", "East Seventeen"]],
         },

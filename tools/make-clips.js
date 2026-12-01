@@ -44,7 +44,7 @@ function partFilter(i, a, file, plain, multi) {
   let start = a.start ?? (intro ? 0 : 30);
   if (intro) start += soundStart(file);
   let length = a.length ?? (intro ? 1.5 : 12);
-  if (plain) length = multi ? 10 : Math.max(length, 12);
+  if (plain) length = multi ? 10 : Math.min(Math.max(length, 12), 15);
   const f = [`atrim=start=${start}:duration=${length}`, "asetpts=PTS-STARTPTS", "aresample=44100"];
   // in a mix, even out each song first so a quiet one isn't drowned
   if (multi) f.push("loudnorm=I=-16:TP=-2", "aresample=44100");
