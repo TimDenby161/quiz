@@ -102,10 +102,12 @@
     const uniq = [...new Set(picks)].sort((a, b) => b - a);
     uniq.forEach((pos, n) => steps.splice(pos, 0, chs[n]));
     chs.slice(uniq.length).forEach((c) => steps.push(c));
-    // secret missions are handed out after round 1 (just before round 2 starts)
+    // secret missions pop up halfway through round 1
     if (QZ.missions?.length) {
-      const r2 = steps.findIndex((s, i) => i > 0 && s.k === "round");
-      steps.splice(r2 > 0 ? r2 : steps.length, 0, { k: "secret" });
+      const firstR = steps.find((s) => s.k === "round")?.r ?? 0;
+      const half = Math.floor((QZ.rounds[firstR]?.questions.length || 0) / 2);
+      const at = steps.findIndex((s) => s.k === "q" && s.r === firstR && s.i === half);
+      steps.splice(at > 0 ? at : 1, 0, { k: "secret" });
     }
     return steps;
   }
@@ -612,7 +614,7 @@
   }
   function afterStep() {
     const next = step(S.si + 1);
-    if (!next || next.k === "round" || next.k === "secret" || step().k === "ch") { S.phase = "board"; Music.stop(); save(); render(); broadcast(); }
+    if (!next || next.k === "round" || step().k === "ch") { S.phase = "board"; Music.stop(); save(); render(); broadcast(); }
     else advance();
   }
   function leaveBoard() {
