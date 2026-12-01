@@ -37,27 +37,31 @@ window.Q = (() => {
     const m = a.length, n = b.length;
     if (!m) return n;
     if (!n) return m;
-    let prev = Array.from({ length: n + 1 }, (_, i) => i);
+    // edit distance where swapping two neighbouring letters counts as one typo
+    let pp = null, prev = Array.from({ length: n + 1 }, (_, i) => i);
     for (let i = 1; i <= m; i++) {
       const cur = [i];
       for (let j = 1; j <= n; j++) {
         cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) cur[j] = Math.min(cur[j], pp[j - 2] + 1);
       }
-      prev = cur;
+      pp = prev; prev = cur;
     }
     return prev[n];
   }
 
   // Lenient match for typed answers.
+  // Xmas = Christmas, and spaces don't matter ("every day" = "everyday").
+  const key = (s) => norm(String(s || "").replace(/['’]/g, "")).replace(/\bxmas\b/g, "christmas").replace(/ /g, "");
   function isMatch(given, accepts) {
-    const g = norm(given);
+    const g = key(given);
     if (!g) return false;
     return (accepts || []).some((ans) => {
-      const n = norm(ans);
+      const n = key(ans);
       if (!n) return false;
       if (g === n) return true;
       if (/\d/.test(n)) return false; // numbers must match exactly
-      const tol = n.length >= 9 ? 2 : n.length >= 5 ? 1 : 0;
+      const tol = n.length >= 18 ? 4 : n.length >= 12 ? 3 : n.length >= 8 ? 2 : n.length >= 4 ? 1 : 0;
       return lev(g, n) <= tol;
     });
   }
