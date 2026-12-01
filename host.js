@@ -930,7 +930,7 @@
           : `<p class="typehint">Who wrote this? Guess on your phone</p><p class="count center-text">${Object.keys(g).length} / ${playerCount() - 1} guessed</p>`}
         <div class="actions"><button id="primary" class="btn">${shown ? (S.gi + 1 < n ? "Next one" : "Show scores") : "Reveal who wrote it"}</button></div>`;
     } else if (S.phase === "reveal") {
-      html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${q.type === "pin" ? "" : Q.picture(q)}${revealBody(q)}
+      html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${q.type === "pin" ? "" : Q.picture(q)}${revealBody(q)}${q.quote ? `<div class="bigquote small">“${esc(q.quote)}”</div>` : ""}
         <div class="actions">${q.audio ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
         <button id="primary" class="btn">${nextLabel()}</button></div>`;
     } else if (S.phase === "challenge") {

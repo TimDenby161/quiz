@@ -31,6 +31,7 @@
 //  EXTRAS (any question)
 //    time: 30                       seconds for this question
 //    image: "images/photo.jpg"      a picture (put it in the images folder)
+//    quote: "..."                   a quote shown under the answer at the reveal
 //    hat: true                      draw a Santa hat on the picture
 //         or { x: 50, y: 10, size: 30, rot: -15 }  to move it (% of picture)
 //    audio: { song: "last christmas", effect: "reverse", start: 40, length: 12 }
@@ -54,6 +55,21 @@ window.QUIZ = {
       questions: [
         {
           type: "choice",
+          q: "I asked DeepSeek what is wrong with this lady. What did it say?",
+          image: "images/friends/lost-a-bet.jpg",
+          options: ["A broken ankle from a skiing trip", "She lost a bet", "Recovering from a sprained knee", "Too tired to walk after a big night out"],
+          answer: 1,
+          quote: "She is grinning way too much for someone who is actually injured or ill",
+        },
+        {
+          type: "choice",
+          q: "I asked DeepSeek what this guy's best feature is. What did it say?",
+          image: "images/friends/hair.jpg",
+          options: ["His warm, mischievous smile", "His cosy, effortlessly retro fleece", "His incredible gravity-defying hair", "His art taste"],
+          answer: 2,
+        },
+        {
+          type: "choice",
           q: "I asked Gemini what is happening here. What did it say?",
           image: "images/friends/magic-trick.jpg",
           options: ["A drunken piggyback race", "A magic trick", "A wrestling move gone wrong", "Someone looking for a lost phone"],
@@ -61,9 +77,52 @@ window.QUIZ = {
         },
         {
           type: "choice",
+          q: "I asked ChatGPT how old this man is. What did it say?",
+          image: "images/friends/how-old.jpg",
+          options: ["28", "30", "32", "34"],
+          answer: 2,
+        },
+        {
+          type: "choice",
+          q: "I asked DeepSeek what this lady is googling in the photo. What did it say?",
+          image: "images/friends/googling.jpg",
+          options: ["Best wine tasting near me", "How do I get down from this rock?", "How to look natural in photos", "Is it too early for a glass of rosé?"],
+          answer: 1,
+        },
+        {
+          type: "choice",
+          q: "I asked DeepSeek what his best feature is. What did it say?",
+          image: "images/friends/best-feature.jpg",
+          options: ["His confidently well-defined lower-body silhouette", "His bold, sun-ready eyewear that radiates main-character energy", "His impressively sculpted, hill-conquering calves", "His warm, approachable peace sign that signals a positive mindset"],
+          answer: 2,
+        },
+        {
+          type: "choice",
+          q: "I asked Gemini how old this lady is. What did it say?",
+          image: "images/friends/windy.jpg",
+          options: ["19", "23", "27", "31"],
+          answer: 1,
+        },
+        {
+          type: "choice",
           q: "We asked DeepSeek what is happening here. What did it say?",
           image: "images/friends/playful-prank.jpg",
           options: ["Two people racing to be first through a door", "Someone being stopped from leaving a party", "A rescue from a stuck door", "A playful prank"],
+          answer: 3,
+        },
+        {
+          type: "choice",
+          q: "I asked ChatGPT how old this guy is. What did it say?",
+          image: "images/friends/face-paint.jpg",
+          options: ["17", "21", "25", "30"],
+          answer: 1,
+          quote: "He was actually 30 🎃",
+        },
+        {
+          type: "choice",
+          q: "I asked DeepSeek who is the hottest. Who did it pick?",
+          image: "images/friends/hottest.jpg",
+          options: ["Ollie", "Tim", "Hannah", "Lewis", "Ashleigh", "Kate", "David"],
           answer: 3,
         },
       ],

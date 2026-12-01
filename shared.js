@@ -72,7 +72,7 @@ window.Q = (() => {
     return /^(https:\/\/|images\/)[^"'<>\s]+$/.test(src) ? src : "";
   }
 
-  const LETTERS = ["A", "B", "C", "D", "E", "F"];
+  const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
   // ---------- map ----------
   const VIEWS = {

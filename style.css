@@ -13,6 +13,8 @@
   --o3: #f2a516;
   --o4: #e0559b;
   --o5: #5c8dff;
+  --o6: #23b5a4;
+  --o7: #a0782c;
   --radius: 16px;
 }
 
@@ -106,6 +108,7 @@ button:disabled { cursor: default; opacity: 0.5; }
 }
 .o0 { background: var(--o0); } .o1 { background: var(--o1); } .o2 { background: var(--o2); }
 .o3 { background: var(--o3); } .o4 { background: var(--o4); } .o5 { background: var(--o5); }
+.o6 { background: var(--o6); } .o7 { background: var(--o7); }
 .revealed .opt.wrong { opacity: 0.35; }
 .revealed .opt.right { outline: 5px solid #fff; }
 .opt .bar { position: absolute; left: 0; bottom: 0; height: 8px; background: rgba(255,255,255,0.7); transition: width 0.6s; }
@@ -174,6 +177,8 @@ button:disabled { cursor: default; opacity: 0.5; }
 .popts.n4, .popts.n6 { grid-template-columns: 1fr 1fr; }
 .popts .opt { min-height: 96px; font-size: 1.15em; padding: 16px 14px 16px 60px; }
 .popts.n4 .opt, .popts.n6 .opt { min-height: 120px; }
+.popts.n7, .popts.n8 { grid-template-columns: 1fr 1fr; }
+.popts.n7 .opt, .popts.n8 .opt { min-height: 76px; }
 .popts .opt b { left: 12px; width: 34px; height: 34px; }
 .popts .opt:active { transform: scale(0.97); }
 .textform { display: grid; gap: 14px; }
