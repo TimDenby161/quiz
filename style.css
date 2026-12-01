@@ -341,3 +341,18 @@ main, .conn, .corner { position: relative; z-index: 1; }
 .judgelist .pname { font-weight: 700; flex: 1; }
 .judgelist .grip { color: var(--muted); }
 .small-go { font-size: 2em; max-width: 900px; margin: 10px auto; }
+
+/* face thumbnails with Santa hats */
+.face { position: relative; display: inline-block; flex: none; width: 46px; height: 46px; margin-top: 8px; }
+.face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; border: 2px solid rgba(255,255,255,.8); }
+.facehat { position: absolute; left: 50%; top: -13px; width: 74%; transform: translateX(-46%) rotate(-14deg); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0,0,0,.4)); }
+.facehat svg { width: 100%; display: block; }
+.mcell.faceonly { justify-content: center; min-height: 100px; }
+.mcell.faceonly .face { width: 84px; height: 84px; margin-top: 12px; }
+.mcell.faceonly .facehat { top: -18px; width: 66%; }
+.mcell.faceonly .grip { position: absolute; right: 10px; }
+.mcell.drag { position: relative; }
+.mcell.drag img { width: 100%; height: 100%; }
+.matchgrid .mcell.left { min-height: 58px; }
+.matchgrid:has(.faceonly) .mcell { min-height: 100px; }
+.mrow .face { width: 54px; height: 54px; }

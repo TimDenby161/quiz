@@ -16,6 +16,7 @@
 //             range: km away where points hit 0 (default 3000)
 //  match      Drag to line up        { type: "match", q: "...", pairs: [["Name", "Sport"], ...] }
 //             Add a photo to a pair: ["Name", "Sport", "images/name.jpg"]
+//             faces: true  shows only the photos (names appear at the reveal)
 //  order      Drag into order        { type: "order", q: "...", items: [first ... last], top: "Smallest", bottom: "Biggest" }
 //  vote       Most likely to…        { type: "vote", q: "Who is most likely to ...?" }
 //  poll       Side with the majority { type: "poll", q: "...", options: ["A", "B"] }
@@ -120,8 +121,14 @@ window.QUIZ = {
       time: 30,
       questions: [
         {
-          type: "match", q: "Line each star up with their sport", time: 45,
-          pairs: [["Ronnie O'Sullivan", "Snooker"], ["Phil Taylor", "Darts"], ["Tom Daley", "Diving"], ["Jenson Button", "Formula 1"], ["Steve Redgrave", "Rowing"]],
+          type: "match", q: "Who's under the Santa hat? Line each face up with their sport", time: 45, faces: true,
+          pairs: [
+            ["Ronnie O'Sullivan", "Snooker", "images/athletes/osullivan.jpg"],
+            ["Phil Taylor", "Darts", "images/athletes/taylor.jpg"],
+            ["Tom Daley", "Diving", "images/athletes/daley.jpg"],
+            ["Jenson Button", "Formula 1", "images/athletes/button.jpg"],
+            ["Steve Redgrave", "Rowing", "images/athletes/redgrave.jpg"],
+          ],
         },
         { type: "text", q: "Name the sports star: 🐯 🌳 ⛳", accept: ["Tiger Woods", "Tiger"] },
         { type: "number", q: "How long is a cricket pitch?", answer: 22, unit: "yards" },
@@ -135,7 +142,13 @@ window.QUIZ = {
         },
         {
           type: "match", q: "Line each star up with their sport. Harder this time!", time: 45,
-          pairs: [["Eddie 'the Eagle' Edwards", "Ski jumping"], ["Lizzy Yarnold", "Skeleton"], ["Jonny Wilkinson", "Rugby"], ["Martina Navratilova", "Tennis"], ["Laura Kenny", "Cycling"]],
+          pairs: [
+            ["Eddie 'the Eagle' Edwards", "Ski jumping", "images/athletes/edwards.jpg"],
+            ["Lizzy Yarnold", "Skeleton", "images/athletes/yarnold.jpg"],
+            ["Jonny Wilkinson", "Rugby", "images/athletes/wilkinson.jpg"],
+            ["Martina Navratilova", "Tennis", "images/athletes/navratilova.jpg"],
+            ["Laura Kenny", "Cycling", "images/athletes/kenny.jpg"],
+          ],
         },
         { type: "text", q: "Name the sports star: 🦋 🐝 🥊", accept: ["Muhammad Ali", "Ali", "Cassius Clay"] },
         { type: "number", q: "How wide is a football goal?", answer: 24, unit: "feet" },

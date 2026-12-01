@@ -175,7 +175,13 @@ window.Q = (() => {
     list.addEventListener("pointercancel", end);
   }
 
+  // small round face photo wearing a Santa hat
+  function face(src) {
+    src = safeImg(src);
+    return src ? `<span class="face"><img src="${esc(src)}" alt=""><span class="facehat">${HAT}</span></span>` : "";
+  }
+
   function ord(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
-  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord, sortable };
+  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord, sortable, face };
 })();

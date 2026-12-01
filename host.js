@@ -275,7 +275,8 @@
         };
         if (q.type === "match") {
           s.q.left = S.shuf[si].left.map((k) => ({ k, label: q.pairs[k][1] }));
-          s.q.right = S.shuf[si].right.map((k) => ({ k, label: pairName(q.pairs[k]), image: q.pairs[k][2] || null }));
+          s.q.faces = !!q.faces; // names hidden until the reveal
+          s.q.right = S.shuf[si].right.map((k) => ({ k, label: q.faces && S.phase !== "reveal" ? "" : pairName(q.pairs[k]), image: q.pairs[k][2] || null }));
         }
         if (q.type === "order") {
           s.q.items = S.shuf[si].items.map((k) => ({ k, label: q.items[k] }));
@@ -847,8 +848,8 @@
       case "match": {
         const sh = S.shuf[si];
         return `<div class="matchgrid host"><div class="mcol">${sh.left.map((k) => `<div class="mcell left">${esc(q.pairs[k][1])}</div>`).join("")}</div>
-          <div class="mcol">${sh.right.map((k) => `<div class="mcell right">${esc(pairName(q.pairs[k]))}</div>`).join("")}</div></div>
-          <p class="typehint">Drag the names on your phone to line them up</p>`;
+          <div class="mcol">${sh.right.map((k) => `<div class="mcell right ${q.faces ? "faceonly" : ""}">${Q.face(q.pairs[k][2])}${q.faces ? "" : `<span>${esc(pairName(q.pairs[k]))}</span>`}</div>`).join("")}</div></div>
+          <p class="typehint">Drag the ${q.faces ? "faces" : "names"} on your phone to line them up</p>`;
       }
       case "order": return `<div class="orderlist host">${S.shuf[si].items.map((k) => `<div class="mcell">${esc(q.items[k])}</div>`).join("")}</div>
           <p class="typehint">Drag them into order on your phone: <b>${esc(q.top || "Top")}</b> at the top, <b>${esc(q.bottom || "Bottom")}</b> at the bottom</p>`;
@@ -1011,7 +1012,7 @@
       case "match": {
         const rows = q.pairs.map((p, k) => {
           const n = Object.values(ans).filter((a) => a.a[S.shuf[si].left.indexOf(k)] === k).length;
-          return `<div class="mrow"><span class="mcell left">${esc(p[1])}</span><span class="mcell right">${esc(pairName(p))}</span><span class="muted">${n} got it</span></div>`;
+          return `<div class="mrow"><span class="mcell left">${esc(p[1])}</span><span class="mcell right">${Q.face(p[2])}<span>${esc(pairName(p))}</span></span><span class="muted">${n} got it</span></div>`;
         }).join("");
         return `<div class="matchreveal">${rows}</div>${scoreList(si)}`;
       }

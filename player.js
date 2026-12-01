@@ -236,9 +236,9 @@
       case "match": {
         const keys = dragDraft?.si === st.si ? dragDraft.keys : q.right.map((r) => String(r.k));
         const byK = Object.fromEntries(q.right.map((r) => [String(r.k), r]));
-        return `<p class="muted center-text">Drag the names to line them up with the right sport</p>
+        return `<p class="muted center-text">Drag the ${q.faces ? "faces" : "names"} to line them up with the right sport</p>
           <div class="matchgrid"><div class="mcol">${q.left.map((l) => `<div class="mcell left">${esc(l.label)}</div>`).join("")}</div>
-          <div class="mcol" id="draglist">${keys.map((k) => `<div class="mcell right drag" data-k="${esc(k)}">${byK[k].image && Q.safeImg(byK[k].image) ? `<img src="${esc(Q.safeImg(byK[k].image))}" alt="">` : ""}<span>${esc(byK[k].label)}</span><span class="grip">⠿</span></div>`).join("")}</div></div>
+          <div class="mcol" id="draglist">${keys.map((k) => `<div class="mcell right drag ${q.faces ? "faceonly" : ""}" data-k="${esc(k)}">${Q.face(byK[k].image)}<span>${esc(byK[k].label)}</span><span class="grip">⠿</span></div>`).join("")}</div></div>
           <button class="btn big full" id="draglock">Lock in</button>`;
       }
       case "order": {
