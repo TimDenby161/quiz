@@ -296,6 +296,25 @@ window.QUIZ = {
 
     // ------------------------------------------------------------------
     {
+      title: "Around the World in 80 Mince Pies",
+      subtitle: "Drop a pin. The closer you are, the more you score.",
+      time: 30,
+      questions: [
+        { type: "pin", q: "Where is this Christmas market?", image: "images/strasbourg.jpg", lat: 48.5817, lon: 7.7503, place: "Strasbourg, France", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on Bethlehem", lat: 31.705, lon: 35.202, place: "Bethlehem", view: "world" },
+        { type: "pin", q: "Where is this famous Christmas tree?", image: "images/rockefeller.jpg", lat: 40.7587, lon: -73.9787, place: "Rockefeller Center, New York", view: "world" },
+        { type: "pin", q: "Drop a pin on Myra (modern Demre), where the real St Nicholas was a bishop", lat: 36.245, lon: 29.985, place: "Myra / Demre, Turkey", view: "europe", range: 1500 },
+        { type: "pin", q: "Where is this Christmas market?", image: "images/vienna.jpg", lat: 48.2107, lon: 16.3577, place: "Vienna, Austria", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on Christmas Island (yes, it's real)", lat: -10.49, lon: 105.62, place: "Christmas Island (Australia)", view: "world" },
+        { type: "pin", q: "Where is this snowy Christmas village?", image: "images/rovaniemi.jpg", lat: 66.5436, lon: 25.8473, place: "Santa Claus Village, Rovaniemi, Finland", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on the town of Santa Claus, Indiana", lat: 38.12, lon: -86.914, place: "Santa Claus, Indiana", view: "usa", range: 1500 },
+        { type: "pin", q: "Where is this cathedral?", image: "images/cologne.jpg", lat: 50.9413, lon: 6.9583, place: "Cologne, Germany", view: "europe", range: 1500 },
+        { type: "pin", q: "Drop a pin on the town of North Pole, Alaska", lat: 64.751, lon: -147.349, place: "North Pole, Alaska", view: "world" },
+      ],
+    },
+
+    // ------------------------------------------------------------------
+    {
       title: "The Ashleigh Round",
       subtitle: "We asked Ashleigh. Now you guess what she said.",
       time: 30,
@@ -312,25 +331,6 @@ window.QUIZ = {
         { type: "about", person: "Ashleigh", q: "Ashleigh's Christmas karaoke song?", options: ["All I Want for Christmas Is You", "Last Christmas", "Fairytale of New York", "Merry Xmas Everybody"] },
         { type: "about", person: "Ashleigh", q: "How many Quality Street could Ashleigh eat in one sitting?", options: ["5, she has self-control", "15", "30", "The whole tin, and she'd hide the evidence"] },
         { type: "about", person: "Ashleigh", q: "What would Ashleigh secretly re-gift?", options: ["A smellies set", "Novelty socks", "A candle", "A book she'll never read"] },
-      ],
-    },
-
-    // ------------------------------------------------------------------
-    {
-      title: "Around the World in 80 Mince Pies",
-      subtitle: "Drop a pin. The closer you are, the more you score.",
-      time: 30,
-      questions: [
-        { type: "pin", q: "Where is this Christmas market?", image: "images/strasbourg.jpg", lat: 48.5817, lon: 7.7503, place: "Strasbourg, France", view: "europe", range: 1500 },
-        { type: "pin", q: "Drop a pin on Bethlehem", lat: 31.705, lon: 35.202, place: "Bethlehem", view: "world" },
-        { type: "pin", q: "Where is this famous Christmas tree?", image: "images/rockefeller.jpg", lat: 40.7587, lon: -73.9787, place: "Rockefeller Center, New York", view: "world" },
-        { type: "pin", q: "Drop a pin on Myra (modern Demre), where the real St Nicholas was a bishop", lat: 36.245, lon: 29.985, place: "Myra / Demre, Turkey", view: "europe", range: 1500 },
-        { type: "pin", q: "Where is this Christmas market?", image: "images/vienna.jpg", lat: 48.2107, lon: 16.3577, place: "Vienna, Austria", view: "europe", range: 1500 },
-        { type: "pin", q: "Drop a pin on Christmas Island (yes, it's real)", lat: -10.49, lon: 105.62, place: "Christmas Island (Australia)", view: "world" },
-        { type: "pin", q: "Where is this snowy Christmas village?", image: "images/rovaniemi.jpg", lat: 66.5436, lon: 25.8473, place: "Santa Claus Village, Rovaniemi, Finland", view: "europe", range: 1500 },
-        { type: "pin", q: "Drop a pin on the town of Santa Claus, Indiana", lat: 38.12, lon: -86.914, place: "Santa Claus, Indiana", view: "usa", range: 1500 },
-        { type: "pin", q: "Where is this cathedral?", image: "images/cologne.jpg", lat: 50.9413, lon: 6.9583, place: "Cologne, Germany", view: "europe", range: 1500 },
-        { type: "pin", q: "Drop a pin on the town of North Pole, Alaska", lat: 64.751, lon: -147.349, place: "North Pole, Alaska", view: "world" },
       ],
     },
   ],
