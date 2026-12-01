@@ -240,40 +240,36 @@ window.QUIZ = {
     // ------------------------------------------------------------------
     {
       title: "Tension",
-      subtitle: "Aim for number 10. Go too far and it costs you.",
+      subtitle: "Aim for number 10. Go too far and it costs you. Each answer can only be claimed once!",
       time: 60,
       questions: [
         {
-          type: "tension", q: "The 12 Days of Christmas: name a gift from the song (in order of the days)",
+          type: "tension", q: "The 12 Days of Christmas gifts, in ALPHABETICAL order",
           list: [
-            ["Partridge in a pear tree", "Partridge", "Pear tree"], ["Turtle doves", "Doves"], ["French hens", "Hens"], ["Calling birds", "Colly birds"],
-            ["Gold rings", "Golden rings", "Rings"], ["Geese a-laying", "Geese"], ["Swans a-swimming", "Swans"], ["Maids a-milking", "Maids", "Milkmaids"],
-            ["Ladies dancing", "Ladies"], ["Lords a-leaping", "Lords"], ["Pipers piping", "Pipers"], ["Drummers drumming", "Drummers"],
+            ["Calling birds", "Colly birds"], ["Drummers drumming", "Drummers"], ["French hens", "Hens"], ["Geese a-laying", "Geese"],
+            ["Gold rings", "Golden rings", "Rings"], ["Ladies dancing", "Ladies"], ["Lords a-leaping", "Lords"], ["Maids a-milking", "Maids", "Milkmaids"],
+            ["Partridge in a pear tree", "Partridge", "Pear tree"], ["Pipers piping", "Pipers"], ["Swans a-swimming", "Swans"], ["Turtle doves", "Doves"],
           ],
         },
         {
-          type: "tension", q: "The biggest countries in the world by area",
+          // Wikipedia "List of highest-grossing Christmas films" (worldwide)
+          type: "tension", q: "The highest-grossing Christmas films of all time (worldwide box office)",
           list: [
-            ["Russia"], ["Canada"], ["United States", "USA", "US", "America", "United States of America"], ["China"], ["Brazil"], ["Australia"], ["India"],
-            ["Argentina"], ["Kazakhstan"], ["Algeria"], ["DR Congo", "Democratic Republic of the Congo", "DRC", "Congo"], ["Saudi Arabia"],
-            ["Mexico"], ["Indonesia"], ["Sudan"],
+            ["The Grinch", "Grinch"], ["Home Alone"], ["Alvin and the Chipmunks", "Alvin"], ["Home Alone 2", "Home Alone 2: Lost in New York", "Lost in New York"],
+            ["How the Grinch Stole Christmas", "Dr. Seuss' How the Grinch Stole Christmas"], ["The Polar Express", "Polar Express"], ["A Christmas Carol"],
+            ["Batman Returns"], ["Love Actually"], ["Die Hard 2", "Die Hard 2: Die Harder", "Die Harder"],
+            ["Elf"], ["The Holiday", "Holiday"], ["The Santa Clause", "Santa Clause"], ["Red One"],
           ],
         },
         {
-          type: "tension", q: "The NATO phonetic alphabet, from A",
-          list: [["Alpha", "Alfa"], ["Bravo"], ["Charlie"], ["Delta"], ["Echo"], ["Foxtrot"], ["Golf"], ["Hotel"], ["India"], ["Juliet", "Juliett"],
-            ["Kilo"], ["Lima"], ["Mike"], ["November"], ["Oscar"]],
-        },
-        {
-          type: "tension", q: "The periodic table: the elements in order, from hydrogen",
-          list: [["Hydrogen"], ["Helium"], ["Lithium"], ["Beryllium"], ["Boron"], ["Carbon"], ["Nitrogen"], ["Oxygen"], ["Fluorine"], ["Neon"],
-            ["Sodium"], ["Magnesium"], ["Aluminium", "Aluminum"], ["Silicon"], ["Phosphorus"]],
-        },
-        {
-          type: "tension", q: "US presidents, in order, from the first",
-          list: [["George Washington", "Washington"], ["John Adams"], ["Thomas Jefferson", "Jefferson"], ["James Madison", "Madison"], ["James Monroe", "Monroe"],
-            ["John Quincy Adams", "Quincy Adams"], ["Andrew Jackson", "Jackson"], ["Martin Van Buren", "Van Buren"], ["William Henry Harrison"], ["John Tyler", "Tyler"],
-            ["James K. Polk", "James Polk", "Polk"], ["Zachary Taylor", "Taylor"], ["Millard Fillmore", "Fillmore"], ["Franklin Pierce", "Pierce"], ["James Buchanan", "Buchanan"]],
+          // 2026–27 Premier League stadium capacities (Wikipedia). Villa Park is reduced this season for redevelopment.
+          type: "tension", q: "This season's Premier League clubs, by stadium size (biggest first)",
+          list: [
+            ["Manchester United", "Man United", "Man Utd", "Old Trafford"], ["Tottenham Hotspur", "Tottenham", "Spurs"], ["Liverpool", "Anfield"],
+            ["Manchester City", "Man City", "City", "Etihad"], ["Arsenal", "Emirates"], ["Everton"], ["Newcastle United", "Newcastle"], ["Sunderland"],
+            ["Chelsea", "Stamford Bridge"], ["Leeds United", "Leeds", "Elland Road"],
+            ["Aston Villa", "Villa", "Villa Park"], ["Coventry City", "Coventry"], ["Brighton & Hove Albion", "Brighton"], ["Nottingham Forest", "Forest", "Nottm Forest"],
+          ],
         },
       ],
     },

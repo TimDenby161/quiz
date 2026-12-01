@@ -53,14 +53,14 @@ window.Q = (() => {
   // Lenient match for typed answers.
   // Xmas = Christmas, and spaces don't matter ("every day" = "everyday").
   const key = (s) => norm(String(s || "").replace(/['’]/g, "")).replace(/\bxmas\b/g, "christmas").replace(/ /g, "");
-  function isMatch(given, accepts) {
+  function isMatch(given, accepts, exact = false) {
     const g = key(given);
     if (!g) return false;
     return (accepts || []).some((ans) => {
       const n = key(ans);
       if (!n) return false;
       if (g === n) return true;
-      if (/\d/.test(n)) return false; // numbers must match exactly
+      if (exact || /\d/.test(n)) return false; // numbers must match exactly
       const tol = n.length >= 18 ? 4 : n.length >= 12 ? 3 : n.length >= 8 ? 2 : n.length >= 4 ? 1 : 0;
       return lev(g, n) <= tol;
     });

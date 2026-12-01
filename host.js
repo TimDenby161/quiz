@@ -181,8 +181,9 @@
   function tensionRank(q, given) {
     const g = String(Array.isArray(given) ? given[0] : given || "").trim();
     const tries = [g, g.replace(NUMWORDS, "")];
-    const k = q.list.findIndex((entry) => tries.some((t) => Q.isMatch(t, [].concat(entry))));
-    return k + 1;
+    const find = (exact) => q.list.findIndex((entry) => tries.some((t) => Q.isMatch(t, [].concat(entry), exact)));
+    const k = find(true);  // an exact match beats a near one ("Home Alone 2" isn't "Home Alone")
+    return (k >= 0 ? k : find(false)) + 1;
   }
   const tensionPts = (rank) => (!rank ? 0 : rank <= 10 ? rank * 100 : -(rank - 10) * 200);
 
@@ -322,6 +323,10 @@
         s.answered = Object.keys(S.ans[si] || {});
       }
       if (S.phase === "question") s.remaining = Math.max(0, S.endsAt - Date.now());
+      if (S.phase === "question" && q.type === "tension") {
+        s.dup = S.dup?.[si] || null;
+        s.claimed = Object.values(S.ans[si] || {}).filter((x) => tensionRank(q, x.a)).length;
+      }
       if (S.phase === "voting") {
         s.remaining = Math.max(0, S.voteEndsAt - Date.now());
         s.q.voteTime = q.voteTime || 30;
@@ -422,10 +427,18 @@
         a = Number(a);
         if (!Number.isInteger(a) || a < 0 || a >= (S.face[si] || []).length) return;
         break;
-      case "tension":
+      case "tension": {
         a = [String((Array.isArray(a) ? a[0] : a) || "").trim().slice(0, 80)];
         if (!a[0]) return;
+        // a race: each answer on the list can only be claimed once
+        const k = tensionRank(q, a);
+        if (k && Object.values(bucket).some((x) => tensionRank(q, x.a) === k)) {
+          ((S.dup ||= {})[si] ||= {})[id] = a[0];
+          save(); broadcast();
+          return;
+        }
         break;
+      }
       case "text": {
         const n = partsOf(q).length;
         a = (Array.isArray(a) ? a : [a]).slice(0, n).map((x) => String(x || "").trim().slice(0, 80));
@@ -909,7 +922,7 @@
       case "vote": return `<p class="typehint">Vote on your phone 🗳️</p>`;
       case "funny": return `<p class="typehint">Type your funniest answer on your phone ✍️</p>`;
       case "whowrote": return `<p class="typehint">Type your answer on your phone. It'll be shown anonymously, then everyone guesses who wrote it 🕵️</p>`;
-      case "tension": return `<p class="typehint">🎯 There are ${q.list.length} answers on the list. Aim for <b>number 10</b>.<br>#1–10 score 100–1000 · #11–${q.list.length} LOSE 200–${(q.list.length - 10) * 200} · not on the list: 0</p>`;
+      case "tension": return `<p class="typehint">🏁 It's a race: each answer can only be claimed once!<br>🎯 There are ${q.list.length} answers on the list. Aim for <b>number 10</b>.<br>#1–10 score 100–1000 · #11–${q.list.length} LOSE 200–${(q.list.length - 10) * 200} · not on the list: 0</p>`;
       case "number": return `<p class="typehint">Type a number on your phone. Closest wins${q.unit ? ` (in ${esc(q.unit)})` : ""}</p>`;
       case "match": {
         const sh = S.shuf[si];

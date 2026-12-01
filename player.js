@@ -23,6 +23,7 @@
   let pinDraft = null;     // [lat, lon] while choosing
   let dragDraft = null;    // { si, keys } while ordering
   let error = "", viewKey = "";
+  let takenMsg = null;     // { si, text } race answer already claimed by someone else
 
   // ---------- joining ----------
   function showJoin() {
@@ -87,6 +88,10 @@
 
     if (s.phase === "question" || s.phase === "voting") localEnds = Date.now() + (s.remaining || 0);
     if (s.phase === "guess") localEnds = Date.now() + (s.guess.remaining || 0);
+    if (s.phase === "question" && pending?.si === s.si && s.dup?.[myId] && String(pending.a?.[0]) === s.dup[myId]) {
+      takenMsg = { si: s.si, text: s.dup[myId] }; // someone beat us to it
+      pending = null; viewKey = "";
+    }
     if (s.phase === "question" && pending?.si === s.si) {
       if (s.answered.includes(myId)) pending = null;
       else send("answer", { id: myId, si: s.si, a: pending.a }); // resend if lost
@@ -217,7 +222,9 @@
       case "tension": case "text": {
         const boxes = Array.from({ length: q.parts }, (_, i) =>
           `<input class="tans" maxlength="80" placeholder="${esc(q.labels?.[i] || (q.parts > 1 ? `Answer ${i + 1}` : "Type your answer"))}" autocapitalize="sentences" enterkeyhint="${i === q.parts - 1 ? "send" : "next"}">`).join("");
-        return `<form id="textform" class="textform" autocomplete="off">${boxes}<button class="btn big" type="submit">Submit</button></form>`;
+        const taken = q.type === "tension" && takenMsg?.si === st.si
+          ? `<p class="error">“${esc(takenMsg.text)}” is already taken! Quick, try another 🏃</p>` : "";
+        return `${taken}${q.type === "tension" ? `<p class="muted center-text" id="claimed">${st.claimed || 0} answer${st.claimed === 1 ? "" : "s"} claimed so far</p>` : ""}<form id="textform" class="textform" autocomplete="off">${boxes}<button class="btn big" type="submit">Submit</button></form>`;
       }
       case "number":
         return `<form id="numform" class="textform" autocomplete="off"><input id="numans" type="number" inputmode="decimal" step="any" placeholder="Your guess${q.unit ? ` (${esc(q.unit)})` : ""}">
@@ -315,6 +322,8 @@
     const top = document.getElementById("top");
     if (top) top.innerHTML = st.players.slice(0, 5).map((p) =>
       `<li class="${p.id === myId ? "me" : ""}"><span class="rank">${p.rank}</span><span class="pname">${esc(p.name)}</span><span class="pscore">${p.score}</span></li>`).join("");
+    const cl = document.getElementById("claimed");
+    if (cl) cl.textContent = `${st.claimed || 0} answer${st.claimed === 1 ? "" : "s"} claimed so far`;
     const sc = document.getElementById("myscore");
     if (sc) sc.textContent = m.score + " pts";
   }
