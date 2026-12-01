@@ -185,7 +185,15 @@ window.Q = (() => {
     return src ? `<span class="face"><img src="${esc(src)}" alt=""><span class="facehat">${HAT}</span></span>` : "";
   }
 
+  // a person's photo from QUIZ.photos, matched by name (any capitals/spacing)
+  function photoOf(name) {
+    const photos = (window.QUIZ && window.QUIZ.photos) || {};
+    const k = Object.keys(photos).find((n) => norm(n) === norm(name));
+    return k ? safeImg(photos[k]) : "";
+  }
+  const avatar = (name, cls = "", given) => { const src = (given && safeImg(given)) || photoOf(name); return src ? `<img class="avatar ${cls}" src="${esc(src)}" alt="">` : ""; };
+
   function ord(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
-  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord, sortable, face };
+  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord, sortable, face, photoOf, avatar };
 })();

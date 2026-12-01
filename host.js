@@ -71,6 +71,12 @@
   // =====================================================================
   //  Running order (challenges dropped in at random, mid-round)
   // =====================================================================
+  // two people for a face-off, favouring whoever has come up least so far
+  function pickFaceoff(si) {
+    const seen = {};
+    Object.entries(S.face).forEach(([k, ids]) => { if (+k !== si) ids.forEach((id) => { seen[id] = (seen[id] || 0) + 1; }); });
+    return shuffle(candIds()).sort((a, b) => (seen[a] || 0) - (seen[b] || 0)).slice(0, 2);
+  }
   function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
   function buildSteps() {
     const steps = [];
@@ -110,7 +116,13 @@
   const pairName = (p) => (typeof p[0] === "string" ? p[0] : p[0].name);
   const playerIds = () => Object.keys(S.players);
   const playerCount = () => playerIds().length;
-  const nameOf = (id) => S.players[id]?.name || "?";
+  const nameOf = (id) => (String(id).startsWith("x:") ? id.slice(2) : S.players[id]?.name || "?");
+  // who can be voted for / come up in a face-off: the players plus QUIZ.extras (people who aren't playing)
+  const candIds = () => {
+    const taken = new Set(playerIds().map((id) => Q.norm(nameOf(id))));
+    return [...playerIds(), ...(QZ.extras || []).filter((n) => !taken.has(Q.norm(n))).map((n) => "x:" + n)];
+  };
+  const cand = (id) => ({ id, name: nameOf(id), photo: Q.photoOf(nameOf(id)) || null });
   const isAbout = (q) => q.type === "about";
   const fixedAbout = (q) => isAbout(q) && Number.isInteger(q.answer);
   const placePts = (N, place) => (N <= 1 ? 1000 : Math.round((1000 * (N - place)) / (N - 1)));
@@ -282,6 +294,7 @@
           view: q.type === "pin" ? q.view || "world" : null, person: q.person || null,
           target: isAbout(q) ? aboutTarget(si) : null, fixed: fixedAbout(q), audio: !!(q.audio || q.clip), unit: q.unit || "",
           faceIds: q.type === "faceoff" ? S.face[si] : null,
+          cands: q.type === "vote" ? candIds().map(cand) : q.type === "faceoff" ? (S.face[si] || []).map(cand) : null,
         };
         if (q.type === "match") {
           s.q.left = S.shuf[si].left.map((k) => ({ k, label: q.pairs[k][1] }));
@@ -404,7 +417,7 @@
         if (!a) return;
         break;
       case "vote":
-        if (!S.players[a]) return;
+        if (!candIds().includes(a)) return;
         break;
       case "pin":
         if (!Array.isArray(a) || a.length !== 2 || !a.every((x) => Number.isFinite(+x))) return;
@@ -479,7 +492,7 @@
         S.shuf[si] = { left: shuffle([...idx]), right: shuffle([...idx]) };
       }
       if (q.type === "order") S.shuf[si] = { items: shuffle(q.items.map((_, i) => i)) };
-      if (q.type === "faceoff") S.face[si] = shuffle(playerIds()).slice(0, 2);
+      if (q.type === "faceoff") S.face[si] = pickFaceoff(si);
       S.endsAt = Date.now() + qTime(st) * 1000;
       if (q.clip) Music.playUrl(`${q.clip}.mp3`);
       else if (q.audio) Music.play(q.audio);
@@ -870,7 +883,7 @@
       case "poll": return `<p class="typehint">Score if you side with the majority</p>${optGrid(q.options)}`;
       case "faceoff": {
         const [a, b] = (S.face[si] || []).map(nameOf);
-        return `<div class="faceoff"><div class="fo o0">${esc(a || "?")}</div><div class="vs">VS</div><div class="fo o1">${esc(b || "?")}</div></div><p class="typehint">Vote on your phone. Score if you side with the majority.</p>`;
+        return `<div class="faceoff"><div class="fo o0">${Q.avatar(a, "big")}${esc(a || "?")}</div><div class="vs">VS</div><div class="fo o1">${Q.avatar(b, "big")}${esc(b || "?")}</div></div><p class="typehint">Vote on your phone. Score if you side with the majority.</p>`;
       }
       case "pin": return `<div class="mapwrap">${Q.mapSvg(q.view || "world")}</div><p class="typehint">Drop your pin on your phone</p>`;
       case "vote": return `<p class="typehint">Vote on your phone 🗳️</p>`;
@@ -1015,7 +1028,7 @@
       case "poll": return `<p class="answer">The majority says: <b>${esc(topChoices(si).map((k) => q.options[k]).join(" & ") || "nobody voted")}</b></p>${countsBars(q.options, topChoices(si))}`;
       case "faceoff": {
         const opts = optionsFor(q, si), top = topChoices(si);
-        return `<p class="answer">${top.length === 1 ? `<b>${esc(opts[top[0]])}</b> wins, obviously` : "It's a draw!"}</p>${countsBars(opts, top)}`;
+        return `${top.length === 1 ? Q.avatar(opts[top[0]], "winner") : ""}<p class="answer">${top.length === 1 ? `<b>${esc(opts[top[0]])}</b> wins, obviously` : "It's a draw!"}</p>${countsBars(opts, top)}`;
       }
       case "text": {
         const rows = Object.entries(S.players).map(([id, p]) => {
@@ -1052,7 +1065,7 @@
       case "vote": {
         const c = choiceCounts(si), top = topChoices(si);
         const rows = Object.entries(c).sort((a, b) => b[1] - a[1]);
-        return `<p class="answer">${top.length ? `The people have spoken: <b>${esc(top.map(nameOf).join(" & "))}</b>` : "Nobody voted!"}</p>
+        return `${top.length ? `<div class="winners">${top.map((id) => Q.avatar(nameOf(id), "winner")).join("")}</div>` : ""}<p class="answer">${top.length ? `The people have spoken: <b>${esc(top.map(nameOf).join(" & "))}</b>` : "Nobody voted!"}</p>
           <ol class="board small">${rows.map(([id, n]) => `<li><span class="pname">${esc(nameOf(id))}</span><span class="pscore">${n} vote${n === 1 ? "" : "s"}</span></li>`).join("")}</ol>
           <p class="muted small center-text">Everyone who voted with the majority gets 500 points</p>`;
       }

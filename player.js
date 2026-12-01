@@ -213,7 +213,7 @@
         return `<p class="aboutlead">${mine ? "🫵 This one's about YOU. Pick your honest answer!" : `What did ${esc(q.person)} say?`}</p>${optButtons(q.options)}`;
       }
       case "faceoff":
-        return `<div class="faceoff phone">${q.options.map((n, i) => `<button class="fo o${i}" data-a="${i}">${esc(n)}${q.faceIds?.[i] === myId ? " (you!)" : ""}</button>`).join(`<div class="vs">VS</div>`)}</div>`;
+        return `<div class="faceoff phone">${q.options.map((n, i) => `<button class="fo o${i}" data-a="${i}">${Q.avatar(n, "big", q.cands?.[i]?.photo)}${esc(n)}${q.faceIds?.[i] === myId ? " (you!)" : ""}</button>`).join(`<div class="vs">VS</div>`)}</div>`;
       case "text": {
         const boxes = Array.from({ length: q.parts }, (_, i) =>
           `<input class="tans" maxlength="80" placeholder="${esc(q.labels?.[i] || (q.parts > 1 ? `Answer ${i + 1}` : "Type your answer"))}" autocapitalize="sentences" enterkeyhint="${i === q.parts - 1 ? "send" : "next"}">`).join("");
@@ -226,7 +226,7 @@
         return `<form id="funnyform" class="textform" autocomplete="off"><textarea id="funnyans" maxlength="140" rows="3" placeholder="${q.type === "whowrote" ? "Be honest… it's anonymous (for now)" : "Make them laugh…"}"></textarea>
           <button class="btn big" type="submit">Submit</button></form>`;
       case "vote":
-        return `<div class="votelist">${st.players.map((p) => `<button class="voteopt" data-vp="${esc(p.id)}">${esc(p.name)}${p.id === myId ? " (you!)" : ""}</button>`).join("")}</div>`;
+        return `<div class="votelist">${(q.cands || st.players).map((p) => `<button class="voteopt" data-vp="${esc(p.id)}">${Q.avatar(p.name, "small", p.photo)}${esc(p.name)}${p.id === myId ? " (you!)" : ""}</button>`).join("")}</div>`;
       case "pin": {
         const marks = pinDraft ? [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }] : [];
         return `<p class="muted center-text">Tap the map to drop your pin. Pinch to zoom.</p>
@@ -346,7 +346,7 @@
     if (!b) return;
     if (b.id === "leave") { localStorage.removeItem(ROOM_KEY); error = ""; return showJoin(); }
     if (b.dataset.a !== undefined) { const i = Number(b.dataset.a); return submit(i, st.q.type === "faceoff" ? st.q.options[i] : `${L[i]}: ${st.q.options[i]}`); }
-    if (b.dataset.vp) return submit(b.dataset.vp, nameOf(b.dataset.vp));
+    if (b.dataset.vp) return submit(b.dataset.vp, st.q.cands?.find((c) => c.id === b.dataset.vp)?.name || nameOf(b.dataset.vp));
     if (b.dataset.vk) {
       pendingVote = { si: st.si, k: b.dataset.vk };
       send("vote", { id: myId, si: st.si, k: b.dataset.vk });

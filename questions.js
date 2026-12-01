@@ -20,9 +20,9 @@
 //             Add a photo to a pair: ["Name", "Sport", "images/name.jpg"]
 //             faces: true  shows only the photos (names appear at the reveal)
 //  order      Drag into order        { type: "order", q: "...", items: [first ... last], top: "Smallest", bottom: "Biggest" }
-//  vote       Most likely to…        { type: "vote", q: "Who is most likely to ...?" }
+//  vote       Most likely to…        { type: "vote", q: "Who is most likely to ...?" }   (players + extras)
 //  poll       Side with the majority { type: "poll", q: "...", options: ["A", "B"] }
-//  faceoff    Two random players, majority wins   { type: "faceoff", q: "Who would win a ...?" }
+//  faceoff    Two random people (players + extras), majority wins   { type: "faceoff", q: "Who would win a ...?" }
 //  funny      Everyone writes, everyone votes for the funniest   { type: "funny", q: "...", time: 60, voteTime: 30 }
 //             Add image: "images/x.jpg" for a "caption this"
 //  whowrote   Everyone writes anonymously, then guesses who wrote each one   { type: "whowrote", q: "...", time: 60 }
@@ -49,6 +49,14 @@
 window.QUIZ = {
   title: "The Great Christmas Quiz",
   defaultTime: 20,
+
+  // People who aren't playing but can be voted for and come up in face-offs
+  extras: ["Tim", "Ashleigh"],
+
+  // Photos shown in votes and face-offs, by name (players match on the name they join with)
+  photos: {
+    // "Tim": "images/people/tim.jpg",
+  },
 
   rounds: [
     // ------------------------------------------------------------------
@@ -208,15 +216,15 @@ window.QUIZ = {
       time: 25,
       questions: [
         { type: "vote", q: "Who is most likely to cry at the Christmas adverts?" },
-        { type: "poll", q: "🔥 HOT TAKE: the best thing on the Christmas plate?", options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Turkey (lol)"] },
-        { type: "faceoff", q: "🥊 Who would win a snowball fight?" },
-        { type: "funny", q: "What is ACTUALLY in Santa's sack?", time: 60, voteTime: 30 },
-        { type: "whowrote", q: "The worst Christmas present you've ever received", time: 60, guessTime: 15 },
-        { type: "vote", q: "Who is most likely to still have their decorations up in March?" },
-        { type: "poll", q: "🔥 HOT TAKE: when is it acceptable to put the tree up?", options: ["November", "1st December", "Mid-December", "Christmas Eve"] },
+        { type: "poll", q: "🔥 HOT TAKE: the best thing on the Christmas plate?", options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Parsnips", "Turkey (lol)"] },
+        { type: "faceoff", q: "🤼 Who would win a wrestle?" },
+        { type: "faceoff", q: "🥧 Who would win a mince pie eating contest?" },
         { type: "faceoff", q: "🦌 Who would survive longer lost in Lapland?" },
-        { type: "funny", q: "Write the first line of Rudolph's furious resignation letter", time: 60, voteTime: 30 },
-        { type: "vote", q: "Who is most likely to re-gift your present… back to you?" },
+        { type: "faceoff", q: "🎅 Who is Santa putting on the naughty list?" },
+        { type: "faceoff", q: "🏠 Who would last longer against the Home Alone traps?" },
+        { type: "faceoff", q: "🕺 Who would win a dance-off at the Christmas party?" },
+        { type: "faceoff", q: "😴 Who is first asleep on the sofa after Christmas dinner?" },
+        { type: "faceoff", q: "🎲 Who would win Christmas Monopoly (without flipping the board)?" },
       ],
     },
 
