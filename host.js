@@ -102,7 +102,11 @@
     const uniq = [...new Set(picks)].sort((a, b) => b - a);
     uniq.forEach((pos, n) => steps.splice(pos, 0, chs[n]));
     chs.slice(uniq.length).forEach((c) => steps.push(c));
-    if (QZ.missions?.length) steps.unshift({ k: "secret" }); // secret missions are handed out first
+    // secret missions are handed out after round 1 (just before round 2 starts)
+    if (QZ.missions?.length) {
+      const r2 = steps.findIndex((s, i) => i > 0 && s.k === "round");
+      steps.splice(r2 > 0 ? r2 : steps.length, 0, { k: "secret" });
+    }
     return steps;
   }
 
@@ -608,7 +612,7 @@
   }
   function afterStep() {
     const next = step(S.si + 1);
-    if (!next || next.k === "round" || step().k === "ch") { S.phase = "board"; Music.stop(); save(); render(); broadcast(); }
+    if (!next || next.k === "round" || next.k === "secret" || step().k === "ch") { S.phase = "board"; Music.stop(); save(); render(); broadcast(); }
     else advance();
   }
   function leaveBoard() {
