@@ -1297,6 +1297,13 @@
     </details>`;
   }
 
+  // the host's own QR on the join screen; it hides itself once the host's phone is connected
+  function hostQrCard() {
+    if (remoteOn()) return `<div class="hostqr done"><p class="hqlabel">🎤 Host remote</p><p class="ok">Connected ✓</p></div>`;
+    let svg = "";
+    try { const qr = qrcode(0, "M"); qr.addData(remoteUrl()); qr.make(); svg = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch { svg = ""; }
+    return `<div class="hostqr"><p class="hqlabel">🎤 HOST ONLY</p><div class="qr small">${svg}</div><p class="muted small">Scan to run the quiz from your phone</p></div>`;
+  }
   const optGrid = (opts) => `<div class="opts n${opts.length}">${opts.map((o, i) => `<div class="opt o${i}"><b>${L[i]}</b>${esc(o)}</div>`).join("")}</div>`;
 
   function questionBody(q) {
@@ -1345,11 +1352,12 @@
         <div class="joinbox">
           <div class="qr">${qrSvg}</div>
           <div class="joininfo">
-            <p class="muted">Scan the code, or go to</p>
+            <p class="muted">Players: scan the code, or go to</p>
             <p class="url">${esc(url.replace(/\?room=.*/, ""))}</p>
             <p class="muted">and enter room code</p>
             <p class="code">${esc(S.room)}</p>
           </div>
+          ${hostQrCard()}
         </div>
         <h2>${playerCount()} player${playerCount() === 1 ? "" : "s"} in</h2>
         <div class="chips">${names || '<span class="muted">Waiting for people to join…</span>'}</div>
