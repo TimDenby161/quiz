@@ -180,6 +180,9 @@ button:disabled { cursor: default; opacity: 0.5; }
 .popts.n7, .popts.n8 { grid-template-columns: 1fr 1fr; }
 .popts.n7 .opt, .popts.n8 .opt { min-height: 76px; }
 .popts .opt b { left: 12px; width: 34px; height: 34px; }
+.popts.long { grid-template-columns: 1fr; gap: 7px; }
+.popts.long .opt { min-height: 0; font-size: 0.98em; line-height: 1.2; padding: 9px 12px 9px 54px; }
+.player .pq:has(.popts.long) .picin img { max-height: 22vh; }
 .popts .opt:active { transform: scale(0.97); }
 .textform { display: grid; gap: 14px; }
 .locked { text-align: center; background: var(--card); border-radius: var(--radius); padding: 28px 16px; font-size: 1.2em; }
@@ -224,8 +227,10 @@ main, .conn, .corner { position: relative; z-index: 1; }
 .ok { color: var(--right); font-weight: 700; }
 .warn { text-align: center; background: rgba(255, 200, 61, 0.15); color: var(--accent); border-radius: 10px; padding: 8px 14px; font-weight: 600; }
 .sub { text-align: center; font-size: 1.3em; color: var(--muted); max-width: 800px; margin: 0.4em auto; }
-.roundcard { text-align: center; padding-top: 12vh; }
+.roundcard { text-align: center; padding-top: 4vh; }
+.roundcard .huge-title { margin: 0.1em 0; }
 .huge-title { font-size: 3.6em; }
+.roundpic { display: block; margin: 0.3em auto; width: auto; height: auto; max-height: min(62vh, 90vw); max-width: 100%; border-radius: 18px; box-shadow: 0 0 40px rgba(0, 255, 208, 0.35); }
 .full { width: 100%; }
 .small-btn { padding: 8px 18px; font-size: 0.9em; display: inline-block; cursor: pointer; }
 
@@ -401,3 +406,128 @@ main, .conn, .corner { position: relative; z-index: 1; }
 .missionlist .pname { font-weight: 800; display: flex; align-items: center; }
 .missionlist .tie { min-width: 90px; border: 2px solid rgba(255,255,255,.35); background: transparent; color: inherit; border-radius: 10px; height: 42px; font-weight: 900; }
 .missionlist .tie.on { background: var(--right); color: #10231d; border-color: var(--right); }
+
+/* topic line above a question ("1. Film") */
+.topic { text-align: center; color: var(--accent); font-weight: 700; font-size: 1.6em; margin: 0.2em 0 0; text-transform: uppercase; letter-spacing: 0.04em; }
+.pq .topic { font-size: 1.1em; }
+
+/* tick-all-that-apply options on the phone */
+.popts .opt[data-t] { opacity: 0.55; }
+.popts .opt[data-t].on { opacity: 1; outline: 4px solid var(--accent); }
+.popts .opt[data-t].on::after { content: " ✓"; }
+
+/* ---------- host remote (remote.html) and the TV while it's connected ---------- */
+.remote-on #primary, .remote-on #replay, .remote-on .corner { display: none !important; }
+.remoteqr { position: fixed; right: 16px; bottom: 16px; z-index: 5; width: 260px; background: var(--card); border-radius: var(--radius); padding: 16px; text-align: center; box-shadow: 0 10px 30px #0008; }
+.remoteqr .qr svg { width: 100%; height: auto; background: #fff; border-radius: 8px; }
+body.remote { background: var(--bg); }
+.remote #app { max-width: 560px; margin: 0 auto; padding: 0 16px 120px; }
+.rtop { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--muted); padding: 12px 0; border-bottom: 1px solid var(--card); }
+.rbody h2 { margin: 8px 0; }
+.rq { font-size: 1.25em; line-height: 1.3; }
+.rtitle { color: var(--accent); margin: 6px 0; }
+.rsay { background: var(--card); border-radius: 12px; padding: 12px; }
+.ranswer { background: var(--right); color: #08231a; font-weight: 800; font-size: 1.2em; border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+.ranswer span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.7; }
+.ropts { display: grid; gap: 6px; margin: 10px 0; }
+.ropt { background: var(--card); border-radius: 10px; padding: 8px 12px; opacity: 0.6; }
+.ropt b { margin-right: 8px; color: var(--muted); }
+.ropt.right { opacity: 1; outline: 3px solid var(--right); }
+.rlist { margin: 8px 0; padding-left: 28px; color: var(--muted); }
+.rlist li.ten { color: var(--accent); font-weight: 800; }
+.rcount { font-size: 1.3em; margin: 14px 0 4px; }
+.chip.wait { background: transparent; border: 1px solid var(--muted); color: var(--muted); }
+.rscores { list-style: none; padding: 0; margin: 8px 0; }
+.rscores li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--card); }
+.rnote { color: var(--accent); }
+.rnext { margin-top: 22px; color: var(--muted); font-size: 14px; }
+.rnext span { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; }
+.rfoot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; background: var(--bg2); box-shadow: 0 -6px 20px #0006; }
+.rfoot .rbar { position: static; box-shadow: none; display: flex; gap: 10px; justify-content: center; align-items: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); }
+.rbar #primary { flex: 1; max-width: 360px; }
+.remote .conn { bottom: auto; top: 10px; right: 12px; left: auto; }
+.remote .rtop { padding-right: 56px; }
+
+html:has(body.remote), html:has(body.player) { scrollbar-width: none; }
+
+/* TV: running leaderboard down the left */
+.sideboard { position: fixed; z-index: 2; left: 0; top: 0; bottom: 0; width: 270px; padding: 22px 16px; background: rgba(0, 0, 0, 0.28); border-right: 2px solid rgba(255, 255, 255, 0.08); overflow: hidden; font-size: 20px; }
+.sideboard h3 { margin: 0 0 12px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.85em; text-align: left; }
+.sideboard ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sideboard li { display: flex; align-items: center; gap: 10px; background: rgba(255, 255, 255, 0.07); border-radius: 10px; padding: 7px 10px; }
+.sideboard .rank { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 0.8em; background: rgba(255, 255, 255, 0.12); }
+.sideboard li:first-child .rank { background: var(--accent); color: #10231d; }
+.sideboard .pname { flex: 1; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sideboard .pscore { font-weight: 800; color: var(--accent); }
+body.has-side main { max-width: none; margin: 0 24px 0 290px; }
+.remote .chip.done { opacity: 0.75; border-color: var(--right); }
+
+/* host remote: secret missions */
+.rmbar { padding: 8px 12px 0; }
+.rmhead { background: none; border: 0; color: var(--muted); font: inherit; font-size: 0.8em; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 2px 0 6px; cursor: pointer; }
+.rmbtns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rmb { border: 2px solid rgba(255, 255, 255, 0.18); background: var(--card); color: var(--text); border-radius: 10px; padding: 8px 4px; font: inherit; font-weight: 700; font-size: 0.9em; cursor: pointer; }
+.rmb.on { background: var(--right); border-color: var(--right); color: #08241a; }
+.remote .rbody.withm { padding-bottom: 130px; }
+.rmissions { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.rmissions li { background: var(--card); border-radius: 10px; padding: 8px 10px; font-size: 0.92em; border-left: 4px solid transparent; }
+.rmissions li b { display: block; color: var(--accent); }
+.rmissions li.ok { border-left-color: var(--right); }
+.rmissions em { color: var(--muted); }
+/* TV: secret mission screen */
+.secretwrap { display: flex; align-items: center; justify-content: center; gap: 40px; margin-top: 2vh; }
+.secretwrap > div { max-width: 820px; }
+.secretpic { height: 58vh; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 16px; border: 6px solid #fff; box-shadow: 0 10px 40px #000a; transform: rotate(-3deg); flex: none; }
+.secretwrap .sub { font-size: 1.6em; }
+.secretwrap .huge-title { font-size: 4.4em; margin: 0 0 0.2em; }
+
+/* mission done: phone button and remote alert */
+.mrow { display: flex; justify-content: center; margin: -4px 0 8px; }
+.mdonebtn { border: 2px solid var(--right); background: rgba(46, 204, 113, 0.12); color: var(--text); border-radius: 999px; padding: 6px 14px; font: inherit; font-weight: 700; font-size: 0.85em; cursor: pointer; }
+.mdone { color: var(--right); font-weight: 700; font-size: 0.85em; }
+.rmb.said { background: var(--accent); border-color: var(--accent); color: #10231d; animation: mpulse 1s ease-in-out infinite alternate; }
+@keyframes mpulse { from { transform: scale(1); } to { transform: scale(1.05); } }
+.ralert { position: sticky; top: 0; z-index: 4; margin: 0 -16px; padding: 10px 14px; background: var(--accent); color: #10231d; font-size: 0.95em; }
+.mpop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0, 0, 0, 0.8); }
+.mpopin { text-align: center; background: var(--card); border: 6px solid var(--accent); border-radius: 28px; padding: 30px 60px 40px; min-width: 50vw; box-shadow: 0 0 80px rgba(255, 200, 61, 0.45); }
+.mpopin h1 { font-size: 5.5em; margin: 0.1em 0 0; color: var(--accent); }
+.mpopin p { font-size: 2em; margin: 0.2em 0 0; }
+.mpopin .mpts { font-size: 3em; font-weight: 800; color: var(--right); margin-top: 0.3em; }
+.mpopin .chbanner { margin: -10px -40px 20px; border-radius: 12px; font-size: 1.4em; animation: none; }
+.chpic { display: block; height: 40vh; max-width: 70%; margin: 0.4em auto; border-radius: 16px; border: 5px solid #fff; box-shadow: 0 10px 40px #000a; transform: rotate(-2deg); }
+.bonusline { text-align: center; margin: 14px auto 0; max-width: 900px; background: rgba(255, 120, 40, 0.18); border: 3px solid #ff7a28; border-radius: 14px; padding: 12px 18px; font-size: 1.3em; }
+.bonusnote { font-weight: 700; margin: -4px 0 8px; }
+/* music round: TV art, host marking */
+.qart { display: block; max-width: 100%; max-height: 38vh; border-radius: 16px; box-shadow: 0 10px 40px #000a; }
+.rmark { display: grid; gap: 8px; margin: 10px 0; }
+.rmrow { background: var(--card); border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; }
+.rmname { display: flex; justify-content: space-between; } .rmname span { color: var(--muted); font-size: 0.85em; }
+.rmbox { display: flex; align-items: center; gap: 8px; text-align: left; border: 2px solid transparent; border-radius: 10px; padding: 7px 10px; font: inherit; color: var(--text); cursor: pointer; background: rgba(255, 255, 255, 0.06); }
+.rmbox span { color: var(--muted); font-size: 0.75em; min-width: 52px; }
+.rmbox i { margin-left: auto; font-style: normal; font-weight: 800; font-size: 1.2em; }
+.rmbox.ok { border-color: var(--right); } .rmbox.ok i { color: var(--right); }
+.rmbox.no { border-color: var(--wrong); } .rmbox.no i { color: var(--wrong); }
+/* task ordering on the host remote */
+.rorder { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 6px; }
+.rorder li { display: grid; grid-template-columns: 34px 1fr 40px 44px 44px; gap: 6px; align-items: center; background: var(--card); border-radius: 12px; padding: 6px 8px; font-weight: 700; }
+.rplace { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.12); }
+.rorder li:first-child .rplace { background: var(--accent); color: #10231d; }
+.rob { height: 40px; border: 0; border-radius: 10px; background: rgba(255, 255, 255, 0.12); color: var(--text); font: inherit; font-size: 1.1em; cursor: pointer; }
+.rob:disabled { opacity: 0.25; } .rob.on { background: var(--accent); color: #10231d; }
+.taskwrap { display: flex; gap: 36px; align-items: flex-start; justify-content: center; } .taskwrap .chpic { height: 52vh; margin: 0; } .taskwrap > div { min-width: 360px; }
+/* Tension reveal: one column, counting up to 10 */
+.tlist.one { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; max-width: 900px; gap: 5px; }
+.tlist.one li { padding: 6px 14px; font-size: 1.05em; }
+.tlist li.hidden { opacity: 0.25; }
+.tlist li.pop { animation: tpop 0.45s ease-out; }
+@keyframes tpop { from { transform: scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
+.tbad { text-align: center; color: var(--wrong); font-weight: 700; margin: 8px auto 0; max-width: 1000px; }
+/* zoomable pin map on the phones */
+.mapwrap.zoomable { position: relative; }
+#pinmap svg { touch-action: none; display: block; }
+.zoombtns { position: absolute; right: 8px; top: 8px; display: grid; gap: 6px; }
+.zoombtns button { width: 42px; height: 42px; border-radius: 10px; border: 0; background: rgba(0, 0, 0, 0.6); color: #fff; font: inherit; font-size: 1.4em; font-weight: 800; cursor: pointer; }
+.host .pinq-tv .qart, .host .pinq-tv .picin img { max-height: 52vh; }
+.rkm em { color: var(--muted); font-weight: 400; font-style: normal; }
+.topiccard { text-align: center; padding-top: 22vh; } .topiccard .huge-title { font-size: 6em; }
+.topicintro { padding-top: 25vh; } .topicintro .title { font-size: 3em; }

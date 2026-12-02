@@ -24,3 +24,15 @@ Athlete photos from Wikimedia Commons, cropped to faces and resized (`images/ath
 - `taylor.jpg`: "Phil Taylor darts player (cropped)" by Josie George, CC BY-SA 2.0
 - `wilkinson.jpg`: "Jonathan Peter Wilkinson London 2015 (4)-trimmed" by David Sedlecký, CC BY-SA 4.0
 - `yarnold.jpg`: "Lizzy Yarnold 2017 (cropped)" by 121a0012, CC BY-SA 4.0
+
+Ashleigh round photos from Wikimedia Commons, resized (`images/quiz10/`):
+
+- `tits.jpg`: "Nest box “Birdies Welcome”, Chico, 2024-03-12" by Radomianin, CC BY-SA 4.0
+- `rounders.jpg`: "Rounders at the cricket club, Nowton" by John Goldsmith (geograph.org.uk), CC BY-SA 2.0
+- `homealone.jpg`: "Home Alone house -01-" by Ben Schumin, CC BY-SA 2.0
+- `octagon.jpg`: "UFC-Octagon-USMCPhoto" by the US Marine Corps, public domain
+- `tape.jpg`: "Sewing tape measure" by Jim Thomas, CC BY-SA 3.0
+
+## Libraries (saved in `vendor/` so the quiz doesn't need to download them on the night)
+- `vendor/supabase.min.js`: supabase-js 2.120.0 (MIT licence), from cdn.jsdelivr.net/npm/@supabase/supabase-js
+- `vendor/qrcode.js`: qrcode-generator 1.4.4 by Kazuhiko Arase (MIT licence), from cdn.jsdelivr.net/npm/qrcode-generator

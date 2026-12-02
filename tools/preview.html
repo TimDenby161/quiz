@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Quiz preview</title>
+  <style>
+    :root { --bg: #071a15; --card: #123a30; --text: #fff; --muted: #9fc3b4; --accent: #ffc83d; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
+    header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; background: var(--card); position: sticky; top: 0; z-index: 2; }
+    header h1 { font-size: 16px; margin: 0 12px 0 0; color: var(--accent); }
+    select { flex: 1; min-width: 220px; max-width: 640px; padding: 8px; border-radius: 8px; border: 0; font: inherit; }
+    button { padding: 8px 14px; border-radius: 999px; border: 0; font: inherit; font-weight: 700; cursor: pointer; background: var(--accent); color: #10231d; }
+    button.ghost { background: #1f5446; color: var(--text); }
+    .who { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+    .who button { padding: 5px 11px; font-size: 13px; background: #1f5446; color: var(--text); }
+    .who button.on { background: var(--accent); color: #10231d; }
+    #status { color: var(--muted); font-size: 13px; width: 100%; }
+    .stage { display: flex; flex-wrap: wrap; gap: 24px; padding: 20px 16px; justify-content: center; align-items: flex-start; }
+    .dev h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; }
+    .dev h2 b { color: var(--accent); }
+    .frame { overflow: hidden; border-radius: 14px; border: 3px solid #2a6b59; background: #000; }
+    .frame iframe { border: 0; transform-origin: 0 0; display: block; }
+    .tv .frame { width: calc(1920px * var(--s) + 6px); height: calc(1080px * var(--s) + 6px); }
+    .tv iframe { width: 1920px; height: 1080px; transform: scale(var(--s)); }
+    .phone .frame { width: calc(390px * var(--p) + 12px); height: calc(800px * var(--p) + 12px); border-radius: 28px; border-width: 6px; border-color: #333; }
+    .phone iframe { width: 390px; height: 800px; transform: scale(var(--p)); }
+    body { --s: 0.42; --p: 0.78; }
+    @media (max-width: 1500px) { body { --s: 0.34; --p: 0.7; } }
+    @media (max-width: 1100px) { body { --s: 0.18; --p: 0.6; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎄 Quiz preview</h1>
+    <button class="ghost" id="prev">◀ Prev</button>
+    <select id="pick"></select>
+    <button class="ghost" id="next">Next ▶</button>
+    <button id="again">↺ Start this one again</button>
+    <span id="who" class="who"></span>
+    <p id="status">Loading the TV…</p>
+  </header>
+  <div class="stage">
+    <div class="dev tv"><h2><b>📺 TV</b> · what everyone sees</h2><div class="frame"><iframe id="tv" src="../host.html" allow="autoplay"></iframe></div></div>
+    <div class="dev phone"><h2><b id="phonename">📱 Hannah</b> · their phone</h2><div class="frame"><iframe id="phone" allow="autoplay"></iframe></div></div>
+    <div class="dev phone"><h2><b>🎤 Host remote</b> · you</h2><div class="frame"><iframe id="remote" allow="autoplay"></iframe></div></div>
+  </div>
+  <script>
+    // Everything here is the real quiz: the TV runs host.html, the phone runs
+    // index.html as one of the six players, and the remote runs remote.html.
+    const $ = (id) => document.getElementById(id);
+    const PLAYERS = ["Hannah", "Charlotte", "Kate", "Jamie", "Ollie", "Lewis"];
+    // flick the phone between players: it takes over that player's seat in the game
+    function viewAs(name) {
+      H.human(name);
+      localStorage.setItem("quizPlayerId", "bot:" + name);
+      localStorage.setItem("quizPlayerName", name);
+      localStorage.setItem("quizPlayerRoom", H.room());
+      phone.src = `../index.html?room=${H.room()}&as=${encodeURIComponent(name)}`;
+      phone.addEventListener("load", () => setTimeout(() => { // join if the phone shows the name box
+        const d = phone.contentDocument, n = d.getElementById("name");
+        if (n) { n.value = name; d.querySelector("#joinform button")?.click(); }
+      }, 800), { once: true });
+      $("phonename").textContent = "📱 " + name;
+      document.querySelectorAll("#who button").forEach((b) => b.classList.toggle("on", b.dataset.who === name));
+    }
+    document.addEventListener("click", (e) => { const b = e.target.closest("[data-who]"); if (b && H) viewAs(b.dataset.who); });
+    const tv = $("tv"), phone = $("phone"), remote = $("remote"), pick = $("pick");
+    let H, steps = [];
+
+    tv.addEventListener("load", async () => {
+      for (let i = 0; i < 200 && !tv.contentWindow.QuizHost; i++) await new Promise((r) => setTimeout(r, 100));
+      H = tv.contentWindow.QuizHost;
+      if (!H) { $("status").textContent = "Couldn't start the TV. Is the local server running?"; return; }
+      H.reset(true); // a clean game in a new room, so no other open TV can answer our phones
+      // all six are in the room; the phone shows one of them and the rest answer on their own
+      H.bots(PLAYERS);
+      $("who").innerHTML = "Phone is: " + PLAYERS.map((n) => `<button data-who="${n}">${n}</button>`).join("");
+      viewAs(PLAYERS[0]);
+      const room = H.room();
+      remote.src = `../remote.html?room=${room}&key=${H.key()}`;
+      steps = H.steps();
+      let r = -1;
+      pick.innerHTML = steps.map((s) => {
+        let head = "";
+        if (s.k === "round") { r = s.r; head = `<option disabled>──────── ${s.label} ────────</option>`; }
+        const text = s.k === "q" ? `R${s.r + 1} ${s.label}` : s.label;
+        return head + `<option value="${s.si}">${text.length > 110 ? text.slice(0, 107) + "…" : text}</option>`;
+      }).join("");
+      $("status").textContent = `Room ${room}. Waiting for the phone to join…`;
+      setTimeout(() => go(steps.find((s) => s.k === "q").si), 2500);
+    });
+
+    function go(si) {
+      if (!H || si < 0 || si >= steps.length) return;
+      H.goto(si);
+      pick.value = String(si);
+      const s = steps[si];
+      $("status").textContent = s.k === "q" ? `Round ${s.r + 1}, question ${s.i + 1}. Tap an answer on the phone, then press the button on the remote.` : s.label;
+    }
+    const cur = () => Number(pick.value);
+    pick.addEventListener("change", () => go(cur()));
+    $("again").addEventListener("click", () => go(cur()));
+    $("prev").addEventListener("click", () => go(cur() - 1));
+    $("next").addEventListener("click", () => go(cur() + 1));
+  </script>
+</body>
+</html>

@@ -94,10 +94,12 @@ window.Q = (() => {
   function fromXY(V, x, y) { return [90 - y, x / V.k - 180]; }
 
   // markers: [{lat, lon, kind: "pin"|"truth"|"mine", label}]
-  function mapSvg(view, markers = []) {
+  // box: [x, y, w, h] to show only part of the map (zoomed in); pins stay the same size on screen
+  function mapSvg(view, markers = [], box = null) {
     const V = viewOf(view);
-    const x0 = (V.lonMin + 180) * V.k, y0 = 90 - V.latMax;
-    const w = (V.lonMax - V.lonMin) * V.k, h = V.latMax - V.latMin;
+    let x0 = (V.lonMin + 180) * V.k, y0 = 90 - V.latMax;
+    let w = (V.lonMax - V.lonMin) * V.k, h = V.latMax - V.latMin;
+    if (box) [x0, y0, w, h] = box;
     const r = w / 55;
     const m = markers.map((mk) => {
       const [x, y] = toXY(V, mk.lat, mk.lon);
@@ -118,6 +120,11 @@ window.Q = (() => {
     pt.x = clientX; pt.y = clientY;
     const p = pt.matrixTransform(svg.getScreenCTM().inverse());
     return fromXY(viewOf(view), p.x, p.y);
+  }
+  // the whole map's box for a view: [x, y, w, h]
+  function mapBox(view) {
+    const V = viewOf(view);
+    return [(V.lonMin + 180) * V.k, 90 - V.latMax, (V.lonMax - V.lonMin) * V.k, V.latMax - V.latMin];
   }
   function km(a, b) {
     const R = 6371, rad = Math.PI / 180;
@@ -195,5 +202,5 @@ window.Q = (() => {
 
   function ord(n) { const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
 
-  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapPoint, km, picture, ord, sortable, face, photoOf, avatar };
+  return { connect, norm, isMatch, esc, safeImg, LETTERS, mapSvg, mapBox, mapPoint, km, picture, ord, sortable, face, photoOf, avatar };
 })();

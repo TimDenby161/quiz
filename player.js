@@ -21,6 +21,7 @@
   let myShown = null;      // { si, text }
   let myText = {};         // si -> what I wrote (to spot my own anonymous answer)
   let pinDraft = null;     // [lat, lon] while choosing
+  let zoomBox = null;      // [x, y, w, h] of the pin map while zoomed in (null = whole map)
   let dragDraft = null;    // { si, keys } while ordering
   let error = "", viewKey = "";
   let takenMsg = null;
@@ -84,7 +85,7 @@
       localStorage.removeItem(ROOM_KEY);
       return showJoin();
     }
-    if (st && s.si !== st.si) { pinDraft = null; dragDraft = null; }
+    if (st && s.si !== st.si) { pinDraft = null; dragDraft = null; zoomBox = null; }
     st = s;
     if (!s.players.find((p) => p.id === myId)) sendJoin();
 
@@ -135,21 +136,22 @@
     const voted = st.phase === "voting" && (st.voted.includes(myId) || pendingVote?.si === st.si);
     const guessed = st.phase === "guess" && (st.guess.guessed.includes(myId) || (pendingGuess?.si === st.si && pendingGuess.gi === st.guess.gi));
     const timeUp = ["question", "voting", "guess"].includes(st.phase) && localEnds - Date.now() <= 0;
-    const myMission = st.missions?.[myId], missionDone = !!st.missionDone?.includes(myId);
-    let key = [st.phase, st.si, answered, voted, timeUp, guessed, showMission, missionDone, myMission].join("|");
+    const myMission = st.missions?.[myId], missionDone = !!st.missionDone?.includes(myId) || !!st.missionOk?.includes(myId);
+    let key = [st.phase, st.si, answered, voted, timeUp, guessed, showMission, missionDone, myMission, st.topicIntro !== undefined].join("|");
     if (st.phase === "missions") key += JSON.stringify(st.missionOk);
     if (st.phase === "guess") key += `|${st.guess.gi}|${st.guess.stage}`;
     if (st.phase === "reveal") key += JSON.stringify(st.reveal.results[myId]);
-    if (st.phase === "challenge") key += "|" + [st.ch.stage, st.ch.token, st.ch.alive.includes(myId), st.ch.entrants.includes(myId)].join("|");
+    if (st.phase === "challenge") key += "|" + [st.ch.stage, st.ch.token, st.ch.alive.includes(myId), st.ch.entrants.includes(myId), st.ch.ready?.includes(myId)].join("|");
 
     if (key === viewKey) return updateLive(m);
     viewKey = key;
 
     const peek = myMission && !["lobby", "secret", "missions", "final"].includes(st.phase);
-    let html = `<div class="phead"><span>${esc(m.name)}</span>${peek ? `<button class="peek" id="missionbtn">🤫</button>` : ""}<span id="myscore">${m.score} pts</span></div>`;
+    const doneBtn = !peek ? "" : missionDone ? `<span class="mdone">✅ Mission done</span>` : `<button class="mdonebtn" id="missionquick">✅ I've done my mission</button>`;
+    let html = `<div class="phead"><span>${esc(m.name)}</span>${peek ? `<button class="peek" id="missionbtn">🤫</button>` : ""}<span id="myscore">${m.score} pts</span></div>${doneBtn ? `<div class="mrow">${doneBtn}</div>` : ""}`;
     const q = st.q;
     const missionCard = () => `<div class="mission"><p class="muted">🤫 Your secret mission</p><p class="big">${esc(myMission)}</p>
-      ${missionDone ? `<p class="ok">Done ✓ The host decides at the end.</p>` : `<button class="btn big" id="missiondone">I did it! ✅</button>`}
+      ${missionDone ? `<p class="ok">Done ✓ The host has been told.</p>` : `<button class="btn big" id="missiondone">I did it! ✅</button>`}
       <p class="muted small">Don't let anyone see your screen.</p></div>`;
     if (peek && showMission) {
       $app.innerHTML = html + missionCard() + `<button class="link" id="missionbtn">Hide it</button>`;
@@ -161,12 +163,16 @@
         <div class="chips" id="names"></div><button class="link" id="leave">Change room or name</button></div>`;
     } else if (st.phase === "round") {
       html += `<div class="center"><p class="muted">Round ${st.round.n} of ${st.round.of}</p><h1 class="title">${esc(st.round.title)}</h1>
+        ${Q.safeImg(st.round.image) ? `<img class="roundpic" src="${esc(st.round.image)}" alt="">` : ""}
         <p>${esc(st.round.subtitle)}</p></div>`;
+    } else if (st.phase === "question" && st.topicIntro !== undefined) {
+      html += `<div class="center topicintro"><p class="muted">Question ${st.qn}</p><h1 class="title">${esc(st.topicIntro)}</h1><p class="muted">Get ready…</p></div>`;
     } else if (st.phase === "question") {
       const sitOut = q.type === "about" && q.fixed && q.target === myId;
       html += `<div class="pq ${q.type === "pin" ? "pinq" : ""}"><div class="qnum">${esc(st.round.title)} · ${st.qn}/${st.qof}</div>
         <div class="tbar"><span id="tfill"></span></div>
-        <h2 class="question">${esc(q.q)}</h2>${q.type === "tension" ? `<p class="muted center-text">🎯 Aim for #10. #1–10 score 100–1000 · #11–${q.listLen} LOSE points</p>` : ""}${q.audio ? `<p class="muted center-text">🔊 Listen to the host screen</p>` : ""}${Q.picture(q)}`;
+        ${q.topic ? `<p class="topic">${st.qn}. ${esc(q.topic)}</p>` : ""}
+        <h2 class="question">${esc(q.q)}</h2>${q.type === "tension" ? `<p class="muted center-text">🎯 Aim for #10. #1–10 score 100–1000 · past 10: −500 · not on the list: −300</p>` : ""}${q.audio ? `<p class="muted center-text">🔊 Listen to the host screen</p>` : ""}${Q.picture(q)}`;
       if (sitOut) html += `<div class="locked"><p>This one's about you 😏</p><p class="muted">Sit back and watch them guess. You get 100 points for everyone who gets you right.</p></div>`;
       else if (answered) html += `<div class="locked"><p>Locked in ✓</p><p class="mine">${esc(myShown?.si === st.si ? myShown.text : "")}</p><p class="muted">Waiting for everyone else…</p></div>`;
       else if (timeUp) html += `<div class="locked"><p>Time's up! ⏰</p></div>`;
@@ -233,11 +239,14 @@
     updateLive(m);
   }
 
-  const optButtons = (opts) => `<div class="popts n${opts.length}">${opts.map((o, i) => `<button class="opt o${i}" data-a="${i}"><b>${L[i]}</b>${esc(o)}</button>`).join("")}</div>`;
+  const longOpts = (opts) => opts.some((o) => String(o).length > 16) ? " long" : "";
+  const optButtons = (opts) => `<div class="popts n${opts.length}${longOpts(opts)}">${opts.map((o, i) => `<button class="opt o${i}" data-a="${i}"><b>${L[i]}</b>${esc(o)}</button>`).join("")}</div>`;
 
   function inputFor(q) {
     switch (q.type) {
-      case "choice": return optButtons(q.options);
+      case "choice": return q.multi
+        ? `<p class="aboutlead">Tick ALL that apply</p><div class="popts n${q.options.length}${longOpts(q.options)}">${q.options.map((o, i) => `<button class="opt o${i}" data-t="${i}"><b>${L[i]}</b>${esc(o)}</button>`).join("")}</div><button id="multisubmit" class="btn big">Submit</button>`
+        : optButtons(q.options);
       case "poll": return `<p class="aboutlead">Pick the one you think MOST people will pick</p>${optButtons(q.options)}`;
       case "about": {
         const mine = q.target === myId;
@@ -262,8 +271,9 @@
         return `<div class="votelist">${(q.cands || st.players).map((p) => `<button class="voteopt" data-vp="${esc(p.id)}">${Q.avatar(p.name, "small", p.photo)}${esc(p.name)}${p.id === myId ? " (you!)" : ""}</button>`).join("")}</div>`;
       case "pin": {
         const marks = pinDraft ? [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }] : [];
-        return `<p class="muted center-text">Tap the map to drop your pin. Pinch to zoom.</p>
-          <div class="mapwrap" id="pinmap">${Q.mapSvg(q.view, marks)}</div>
+        return `<p class="muted center-text">Pinch or ＋ to zoom, drag to move, tap to drop your pin.</p>
+          <div class="mapwrap zoomable"><div id="pinmap">${Q.mapSvg(q.view, marks, zoomBox || phoneBox(q.view))}</div>
+          <div class="zoombtns"><button type="button" data-zoom="in">＋</button><button type="button" data-zoom="out">－</button><button type="button" data-zoom="reset">⟲</button></div></div>
           <button class="btn big full" id="pinlock" ${pinDraft ? "" : "disabled"}>Lock in pin 📍</button>`;
       }
       case "match": {
@@ -293,7 +303,7 @@
 
   function revealView(q, m) {
     const r = st.reveal, mine = r.results[myId] || {};
-    const banner = (cls, h, extra = "") => `<div class="result ${cls}"><h1>${h}</h1>${mine.pts ? `<p class="plus">+${mine.pts}</p>` : ""}${extra}<p class="muted" id="rankline"></p></div>`;
+    const banner = (cls, h, extra = "") => `<div class="result ${cls}"><h1>${h}</h1>${mine.pts ? `<p class="plus">+${mine.pts}</p>` : ""}${mine.bonus ? `<p class="bonusnote">🔥 includes +${mine.bonus} bonus</p>` : ""}${extra}<p class="muted" id="rankline"></p></div>`;
     switch (q.type) {
       case "pin":
         return banner(mine.answered ? (mine.pts > 600 ? "right" : mine.pts > 0 ? "half" : "wrong") : "none",
@@ -318,9 +328,10 @@
         return banner(mine.pts > 600 ? "right" : mine.pts > 0 ? "half" : mine.answered ? "wrong" : "none",
           mine.answered ? `You said ${esc(mine.guess)}` : "No answer", `<p>The answer was</p><p class="big">${esc(r.answerText)}</p>`);
       case "tension": {
+        if (mine.pending) return `<div class="result none"><h1>👀 Watch the screen…</h1><p class="muted">You said “${esc(mine.said || "")}”</p><p>Your answer is coming up</p></div>`;
         const k = mine.rank || 0, p = mine.pts || 0;
         return `<div class="result ${!mine.answered ? "none" : p > 0 ? (k === 10 ? "right" : "half") : "wrong"}"><h1>${!mine.answered ? "No answer" : !k ? "Not on the list" : k === 10 ? "🎯 Bang on #10!" : `#${k}`}</h1>
-          ${mine.answered && k ? `<p class="plus">${p > 0 ? "+" : ""}${p}</p>` : ""}${mine.said ? `<p class="muted">You said “${esc(mine.said)}”</p>` : ""}
+          ${mine.answered ? `<p class="plus">${p > 0 ? "+" : ""}${p}</p>` : ""}${mine.said ? `<p class="muted">You said “${esc(mine.said)}”</p>` : ""}
           <p>Number 10 was</p><p class="big">${esc(r.answerText)}</p><p class="muted" id="rankline"></p></div>`;
       }
       case "match": case "order": {
@@ -386,8 +397,20 @@
     const b = e.target.closest("button");
     if (!b) return;
     if (b.id === "missionbtn") { showMission = !showMission; return render(); }
+    if (b.id === "missionquick") { // two taps, so nobody sends it by accident
+      if (Date.now() - (+b.dataset.armed || 0) < 3000) { pendingMission = true; send("mission", { id: myId }); if (navigator.vibrate) navigator.vibrate(30); b.textContent = "Sending…"; b.disabled = true; return; }
+      b.dataset.armed = Date.now(); b.textContent = "Tap again to confirm ✅";
+      setTimeout(() => { if (b.isConnected && !b.disabled) b.textContent = "✅ I've done my mission"; }, 3000);
+      return;
+    }
     if (b.id === "missiondone") { pendingMission = true; send("mission", { id: myId }); if (navigator.vibrate) navigator.vibrate(30); showMission = false; return; }
     if (b.id === "leave") { localStorage.removeItem(ROOM_KEY); error = ""; return showJoin(); }
+    if (b.dataset.t !== undefined) { b.classList.toggle("on"); return; }
+    if (b.id === "multisubmit") {
+      const picks = [...$app.querySelectorAll("[data-t].on")].map((x) => Number(x.dataset.t));
+      if (!picks.length) return;
+      return submit(picks, picks.map((i) => `${L[i]}: ${st.q.options[i]}`).join(" · "));
+    }
     if (b.dataset.a !== undefined) { const i = Number(b.dataset.a); return submit(i, st.q.type === "faceoff" ? st.q.options[i] : `${L[i]}: ${st.q.options[i]}`); }
     if (b.dataset.vp) return submit(b.dataset.vp, st.q.cands?.find((c) => c.id === b.dataset.vp)?.name || nameOf(b.dataset.vp));
     if (b.dataset.vk) {
@@ -407,12 +430,83 @@
       return submit(keys, labels.join(", "));
     }
   });
-  $app.addEventListener("pointerup", (e) => {
+  // ---- pin map: pinch / buttons / wheel to zoom, drag to move, tap to drop the pin ----
+  // the phone map is nearly square (extra sea above and below), so it's big enough to zoom into
+  function phoneBox(view) {
+    const [x, y, w, h] = Q.mapBox(view), H = Math.max(h, w * 0.85);
+    return [x, y - (H - h) / 2, w, H];
+  }
+  const drawPinMap = () => {
+    const el = document.getElementById("pinmap");
+    if (el && st?.q) el.innerHTML = Q.mapSvg(st.q.view, pinDraft ? [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }] : [], zoomBox || phoneBox(st.q.view));
+  };
+  // zoom by f (>1 = in) around a point in map units, kept inside the whole map
+  function zoomAt(f, px, py) {
+    const full = phoneBox(st.q.view), [x, y, w, h] = zoomBox || full;
+    const nw = Math.min(full[2], Math.max(full[2] / 16, w / f)), nh = nw * (h / w);
+    if (px === undefined) { px = x + w / 2; py = y + h / 2; }
+    let nx = px - (px - x) * (nw / w), ny = py - (py - y) * (nh / h);
+    nx = Math.min(full[0] + full[2] - nw, Math.max(full[0], nx));
+    ny = Math.min(full[1] + full[3] - nh, Math.max(full[1], ny));
+    zoomBox = nw >= full[2] - 1e-6 ? null : [nx, ny, nw, nh];
+    drawPinMap();
+  }
+  function panBy(dx, dy) { // map units
+    if (!zoomBox) return;
+    const full = phoneBox(st.q.view);
+    zoomBox[0] = Math.min(full[0] + full[2] - zoomBox[2], Math.max(full[0], zoomBox[0] - dx));
+    zoomBox[1] = Math.min(full[1] + full[3] - zoomBox[3], Math.max(full[1], zoomBox[1] - dy));
+    drawPinMap();
+  }
+  const toMap = (svg, cx, cy) => { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  const touches = new Map(); let gesture = null;
+  $app.addEventListener("pointerdown", (e) => {
     const svg = e.target.closest("#pinmap svg");
-    if (!svg || !st?.q) return;
-    pinDraft = Q.mapPoint(svg, e.clientX, e.clientY, st.q.view);
-    document.getElementById("pinmap").innerHTML = Q.mapSvg(st.q.view, [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }]);
-    document.getElementById("pinlock").disabled = false;
+    if (!svg) return;
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 1) gesture = { moved: false, pinch: false, start: { x: e.clientX, y: e.clientY } };
+    else if (gesture) gesture.pinch = true;
+  });
+  $app.addEventListener("pointermove", (e) => {
+    if (!touches.has(e.pointerId) || !gesture) return;
+    const svg = document.querySelector("#pinmap svg");
+    if (!svg) return;
+    const prev = touches.get(e.pointerId), now = { x: e.clientX, y: e.clientY };
+    if (touches.size >= 2) { // pinch: zoom by the change in finger distance, around the middle
+      const [a, b] = [...touches.values()], other = a === prev ? b : a;
+      const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(now.x - other.x, now.y - other.y);
+      if (d0 > 10) { const mid = toMap(svg, (now.x + other.x) / 2, (now.y + other.y) / 2); zoomAt(d1 / d0, mid.x, mid.y); }
+    } else {
+      if (Math.hypot(now.x - gesture.start.x, now.y - gesture.start.y) > 8) gesture.moved = true;
+      if (gesture.moved && zoomBox) { const p0 = toMap(svg, prev.x, prev.y), p1 = toMap(svg, now.x, now.y); panBy(p1.x - p0.x, p1.y - p0.y); }
+    }
+    touches.set(e.pointerId, now);
+  });
+  const endTouch = (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.delete(e.pointerId);
+    if (touches.size || !gesture) return;
+    const g = gesture; gesture = null;
+    const svg = document.querySelector("#pinmap svg");
+    if (e.type !== "pointerup" || g.moved || g.pinch || !svg || !st?.q) return;
+    pinDraft = Q.mapPoint(svg, e.clientX, e.clientY, st.q.view); // a plain tap: drop the pin
+    drawPinMap();
+    const lock = document.getElementById("pinlock");
+    if (lock) lock.disabled = false;
+  };
+  $app.addEventListener("pointerup", endTouch);
+  $app.addEventListener("pointercancel", endTouch);
+  $app.addEventListener("wheel", (e) => {
+    const svg = e.target.closest("#pinmap svg");
+    if (!svg) return;
+    e.preventDefault();
+    const p = toMap(svg, e.clientX, e.clientY);
+    zoomAt(e.deltaY < 0 ? 1.25 : 0.8, p.x, p.y);
+  }, { passive: false });
+  $app.addEventListener("click", (e) => {
+    const z = e.target.closest("[data-zoom]");
+    if (!z || !st?.q) return;
+    if (z.dataset.zoom === "reset") { zoomBox = null; drawPinMap(); } else zoomAt(z.dataset.zoom === "in" ? 2 : 0.5);
   });
   $app.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -506,7 +600,10 @@
         let need = "";
         if (ch.needs === "mic") need = micStream ? `<p class="ok">Microphone on ✓</p>` : `<button class="btn big" id="g-mic">🎤 Turn on microphone</button>`;
         if (ch.needs === "motion") need = motionOn ? `<p class="ok">Motion sensor on ✓</p>` : `<button class="btn big" id="g-motion">📳 Turn on motion</button>`;
-        g.innerHTML = `${title}<p class="sub">${esc(ch.how)}</p><div class="gcenter">${need}<p class="muted">Get ready…</p></div>`;
+        const ready = ch.ready?.includes(myId)
+          ? `<p class="ok">Ready ✓</p><p class="muted">Waiting for everyone else…</p>`
+          : `<button class="btn big" id="g-ready">I'm ready! 🙋</button>`;
+        g.innerHTML = `${title}<p class="sub">${esc(ch.how)}</p><div class="gcenter">${need}${ready}</div>`;
         return;
       }
       if (ch.stage === "run") {
@@ -656,6 +753,7 @@
     $app.addEventListener("click", (e) => {
       if (e.target.closest("#g-motion")) enableMotion();
       if (e.target.closest("#g-mic")) enableMic();
+      if (e.target.closest("#g-ready")) { send("chready", { id: myId }); e.target.closest("#g-ready").disabled = true; }
     });
 
     return { render, get cur() { return cur; } };

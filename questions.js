@@ -6,13 +6,14 @@
 //
 //  choice     Multiple choice (answer = position of the right option, from 0)
 //             { type: "choice", q: "...", options: ["A", "B", "C", "D"], answer: 1 }
+//             Tick all that apply: multi: true, answer: [0, 2]   (a share of the points for each right tick, minus wrong ones)
 //  text       Typed answer (lenient: ignores capitals, punctuation, small typos)
 //             { type: "text", q: "...", accept: ["Answer", "Other OK spelling"] }
 //             Two boxes:  parts: [["Song one"], ["Song two", "alt name"]]
 //             labels: ["Song", "Artist"]  names the boxes on the phones
 //             each: 250   points per right box (plus the same again for speed), instead of sharing 500
 //  number     Closest guess wins   { type: "number", q: "...", answer: 22, unit: "yards" }
-//  pin        Drop a pin, closer = more points
+//  pin        Drop a pin: up to 500 for your place (closest first) + up to 500 for being within range km (default 3000)
 //             { type: "pin", q: "...", lat: 48.86, lon: 2.35, place: "Paris", view: "europe", range: 1500 }
 //             view: "world" | "europe" | "usa" | [lonMin, latMin, lonMax, latMax]
 //             range: km away where points hit 0 (default 3000)
@@ -25,6 +26,7 @@
 //  vote       Most likely to…        { type: "vote", q: "Who is most likely to ...?" }   (players + extras)
 //  poll       Side with the majority { type: "poll", q: "...", options: ["A", "B"] }
 //  faceoff    Two random people (players + extras), majority wins   { type: "faceoff", q: "Who would win a ...?" }
+//             pair: ["Charlotte", "Hannah"]  pick these two instead (falls back to random if one isn't there)
 //  funny      Everyone writes, everyone votes for the funniest   { type: "funny", q: "...", time: 60, voteTime: 30 }
 //             Add image: "images/x.jpg" for a "caption this"
 //  whowrote   Everyone writes anonymously, then guesses who wrote each one   { type: "whowrote", q: "...", time: 60 }
@@ -34,7 +36,11 @@
 //
 //  EXTRAS (any question)
 //    time: 30                       seconds for this question
+//    topic: "Film"                  shown above the question as "1. Film"
+//    bonus: { option: 1, points: 100, text: "..." }  extra points for anyone who picks that option, shown at the reveal
+//    hideOptions: true              options only on the phones, not the big screen (or put it on a round)
 //    image: "images/photo.jpg"      a picture (put it in the images folder)
+//    art: "images/photo.jpg"        a picture on the big screen only (not the phones)
 //    quote: "..."                   a quote shown under the answer at the reveal
 //    hat: true                      draw a Santa hat on the picture
 //         or { x: 50, y: 10, size: 30, rot: -15 }  to move it (% of picture)
@@ -55,6 +61,7 @@ window.QUIZ = {
   // Secret missions: handed out at the start. The screen says only ONE person has one;
   // really everyone does. Revealed before the final results, and the host ticks who did it.
   missionPoints: 500,
+  missionImage: "images/people/charlotte-spy.jpg", // shown on the big screen when the missions go out
   missions: [
     "Get someone to wear an item of your clothing",
     "Get someone to explain to you how to cook Brussels sprouts",
@@ -63,6 +70,9 @@ window.QUIZ = {
     "Get someone to work out how many gifts there are in total in the 12 Days of Christmas",
     "Get someone to make a turkey noise",
   ],
+
+  // The only names allowed to join. They're always on the leaderboard, even before they join.
+  players: ["Hannah", "Charlotte", "Kate", "Jamie", "Ollie", "Lewis"],
 
   // People who aren't playing but can be voted for and come up in face-offs
   extras: ["Tim", "Ashleigh"],
@@ -82,7 +92,8 @@ window.QUIZ = {
   rounds: [
     // ------------------------------------------------------------------
     {
-      title: "Do the Robots Know Us?",
+      title: "AI",
+      image: "images/people/tim-robot.jpg",
       subtitle: "We asked AI about your friends. Oh dear.",
       time: 120,
       questions: [
@@ -157,72 +168,74 @@ window.QUIZ = {
           image: "images/friends/hottest.jpg",
           options: ["Ollie", "Tim", "Hannah", "Lewis", "Ashleigh", "Kate", "David"],
           answer: 3,
+          bonus: { option: 1, points: 100, text: "Bonus for picking Tim 😏" },
         },
       ],
     },
 
     // ------------------------------------------------------------------
     {
-      title: "Jingle Hells",
+      title: "Christmas Music",
+      image: "images/people/ollie-music.jpg",
       subtitle: "Christmas songs, horribly mangled. Name the song and the artist.",
       time: 120,
       questions: [
         {
-          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q1",
+          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q1", art: "images/music/q1.jpg",
           audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Last Christmas"], ["Wham!", "Wham", "George Michael"]],
         },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q2",
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q2", art: "images/music/q2.jpg",
           audio: [{ song: "war is over", start: 50, length: 15 }, { song: "merry xmas everybody", start: 50, length: 15 }],
           labels: ["Song 1", "Artist 1", "Song 2", "Artist 2"], each: 250,
           parts: [["Happy Xmas (War Is Over)", "War Is Over", "Happy Xmas", "Happy Xmas War Is Over", "So This Is Christmas"], ["John Lennon", "Lennon", "John and Yoko", "John Lennon and Yoko Ono", "Plastic Ono Band"], ["Merry Xmas Everybody", "Merry Christmas Everybody", "Merry Christmas Everyone", "Merry Xmas Everyone"], ["Slade", "Noddy Holder"]],
         },
         {
-          type: "text", q: "🌊🔄 UNDERWATER AND BACKWARDS. Name the song and the artist.", clip: "clips/r2q3",
+          type: "text", q: "🌊🔄 UNDERWATER AND BACKWARDS. Name the song and the artist.", clip: "clips/r2q3", art: "images/music/q3.jpg",
           audio: { song: "fairytale of new york", effect: ["underwater", "reverse"], start: 60, length: 14 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Fairytale of New York", "Fairytale"], ["The Pogues", "Pogues", "Kirsty MacColl", "Shane MacGowan", "The Pogues and Kirsty MacColl"]],
         },
         {
-          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q4",
+          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q4", art: "images/music/q4.jpg",
           audio: { song: "driving home for christmas", effect: "chipmunk", rate: 2.3, start: 35, length: 27.6 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Driving Home for Christmas", "Driving Home"], ["Chris Rea"]],
         },
         {
-          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q5",
+          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q5", art: "images/music/q5.jpg",
           audio: { song: "mary's boy child", effect: "slow", start: 60, length: 10 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Mary's Boy Child", "Mary's Boy Child Oh My Lord", "Oh My Lord"], ["Boney M", "Boney", "Harry Belafonte"]],
         },
         {
-          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q6",
+          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q6", art: "images/music/q6.jpg",
           audio: { song: "spaceman came", effect: "slow", start: 40, length: 10 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["A Spaceman Came Travelling", "Spaceman Came Travelling", "Spaceman"], ["Chris de Burgh"]],
         },
         {
-          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q7",
+          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q7", art: "images/music/q7.jpg",
           audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Do They Know It's Christmas", "Do They Know It's Christmas Time", "Feed the World"], ["Band Aid", "Band Aid 1984", "Bob Geldof"]],
         },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q8",
+          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q8", art: "images/music/q8.jpg",
           audio: [{ song: "step into christmas", start: 30, length: 15 }, { song: "i wish it could be christmas every", start: 40, length: 15 }],
           labels: ["Song 1", "Artist 1", "Song 2", "Artist 2"], each: 250,
           parts: [["Step Into Christmas"], ["Elton John", "Elton"], ["I Wish It Could Be Christmas Everyday", "I Wish It Could Be Christmas"], ["Wizzard", "Wizard", "Roy Wood"]],
         },
         {
-          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q9",
+          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q9", art: "images/music/q9.jpg",
           audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 21 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Stay Another Day"], ["East 17", "East Seventeen"]],
         },
         {
-          type: "text", q: "⚡ FIRST SECOND ONLY. Name the song and the artist.", clip: "clips/r2q10",
+          type: "text", q: "⚡ FIRST SECOND ONLY. Name the song and the artist.", clip: "clips/r2q10", art: "images/music/q10.jpg",
           audio: { song: "wonderful christmastime", effect: "intro" },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Wonderful Christmastime", "Wonderful Christmas"], ["Paul McCartney", "McCartney", "Paul McCartney and Wings", "Wings"]],
@@ -232,13 +245,14 @@ window.QUIZ = {
 
     // ------------------------------------------------------------------
     {
-      title: "Christmas Chaos",
+      title: "Wrestle Mania",
+      image: "images/ashleigh/wrestle-mania.jpg",
       subtitle: "No right answers. Only friends you'll lose.",
-      time: 25,
+      time: 45,
       questions: [
-        { type: "vote", q: "Who is most likely to cry at the Christmas adverts?" },
+        { type: "vote", q: "Who is most likely to cry at the Christmas adverts?", art: "images/people/lewis-cry.jpg" },
         { type: "poll", q: "🔥 HOT TAKE: the best thing on the Christmas plate?", options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Parsnips", "Turkey (lol)"] },
-        { type: "faceoff", q: "🤼 Who would win a wrestle?" },
+        { type: "faceoff", q: "🤼 Who would win a wrestle?", pair: ["Charlotte", "Hannah"], image: "images/ashleigh/wrestle.jpg" },
         { type: "faceoff", q: "🥧 Who would win a mince pie eating contest?" },
         { type: "faceoff", q: "🦌 Who would survive longer lost in Lapland?" },
         { type: "faceoff", q: "🎅 Who is Santa putting on the naughty list?" },
@@ -252,11 +266,12 @@ window.QUIZ = {
     // ------------------------------------------------------------------
     {
       title: "Tension",
+      image: "images/friends/hair-tension.jpg",
       subtitle: "Aim for number 10. Go too far and it costs you. Each answer can only be claimed once!",
       time: 60,
       questions: [
         {
-          type: "tension", q: "The 12 Days of Christmas gifts, in ALPHABETICAL order",
+          type: "tension", q: "The 12 Days of Christmas gifts, in ALPHABETICAL order", art: "images/people/kate-partridge.jpg",
           list: [
             ["Calling birds", "Colly birds"], ["Drummers drumming", "Drummers"], ["French hens", "Hens"], ["Geese a-laying", "Geese"],
             ["Gold rings", "Golden rings", "Rings"], ["Ladies dancing", "Ladies"], ["Lords a-leaping", "Lords"], ["Maids a-milking", "Maids", "Milkmaids"],
@@ -265,7 +280,7 @@ window.QUIZ = {
         },
         {
           // Wikipedia "List of highest-grossing Christmas films" (worldwide)
-          type: "tension", q: "The highest-grossing Christmas films of all time (worldwide box office)",
+          type: "tension", q: "The highest-grossing Christmas films of all time (worldwide box office)", art: "images/ashleigh/mince-pie-film.jpg",
           list: [
             ["The Grinch", "Grinch"], ["Home Alone"], ["Alvin and the Chipmunks", "Alvin"], ["Home Alone 2", "Home Alone 2: Lost in New York", "Lost in New York"],
             ["How the Grinch Stole Christmas", "Dr. Seuss' How the Grinch Stole Christmas"], ["The Polar Express", "Polar Express"], ["A Christmas Carol"],
@@ -275,7 +290,7 @@ window.QUIZ = {
         },
         {
           // 2026–27 Premier League stadium capacities (Wikipedia). Villa Park is reduced this season for redevelopment.
-          type: "tension", q: "This season's Premier League clubs, by stadium size (biggest first)",
+          type: "tension", q: "This season's Premier League clubs, by stadium size (biggest first)", art: "images/friends/stadium-goal.jpg",
           list: [
             ["Manchester United", "Man United", "Man Utd", "Old Trafford"], ["Tottenham Hotspur", "Tottenham", "Spurs"], ["Liverpool", "Anfield"],
             ["Manchester City", "Man City", "City", "Etihad"], ["Arsenal", "Emirates"], ["Everton"], ["Newcastle United", "Newcastle"], ["Sunderland"],
@@ -285,7 +300,7 @@ window.QUIZ = {
         },
         {
           // approximate average adult weights, farm + wild
-          type: "tension", q: "The largest land animals in the UK (farm or wild), by average weight",
+          type: "tension", q: "The largest land animals in the UK (farm or wild), by average weight", art: "images/friends/nature-doc.jpg",
           list: [
             ["Cow", "Cattle", "Bull", "Ox", "Cows"], ["Horse", "Pony", "Horses"], ["Donkey"], ["Pig", "Hog", "Sow", "Pigs"],
             ["Deer", "Red deer", "Stag", "Fallow deer", "Roe deer", "Sika deer", "Muntjac", "Reindeer"],
@@ -295,7 +310,7 @@ window.QUIZ = {
         },
         {
           // a best-guess ranking of real (not artificial) Christmas trees grown each year; there's no official world list
-          type: "tension", q: "The countries that grow the most real Christmas trees",
+          type: "tension", q: "The countries that grow the most real Christmas trees", art: "images/friends/christmas-tree.jpg",
           list: [
             ["United States", "USA", "US", "America", "United States of America"], ["Germany"], ["Denmark"], ["Canada"], ["Poland"],
             ["France"], ["United Kingdom", "UK", "Britain", "Great Britain", "England", "Scotland"], ["Belgium"], ["Austria"],
@@ -308,48 +323,53 @@ window.QUIZ = {
 
     // ------------------------------------------------------------------
     {
-      title: "Around the World in 80 Mince Pies",
-      subtitle: "Drop a pin. The closer you are, the more you score.",
-      time: 30,
+      title: "Geography",
+      image: "images/friends/geography-postcard.jpg",
+      subtitle: "Drop a pin. Points for beating everyone else, plus extra if you're actually close.",
+      time: 120,
       questions: [
-        { type: "pin", q: "Drop a pin on Bethlehem", lat: 31.705, lon: 35.202, place: "Bethlehem", view: "world" },
+        // alternating: a place, then "Merry Christmas" in another language: pin where it's spoken
+        { type: "pin", q: "Drop a pin on Bethlehem", art: "images/nativity.jpg", lat: 31.705, lon: 35.202, place: "Bethlehem", view: "world" },
+        { type: "pin", q: "🗣️ “መልካም ገና” means Merry Christmas in Amharic. Where is it spoken?", lat: 9.03, lon: 38.74, place: "Ethiopia (Addis Ababa)", view: "world" },
         { type: "pin", q: "Drop a pin on Christmas Island (yes, it's real)", lat: -10.49, lon: 105.62, place: "Christmas Island (Australia)", view: "world" },
-        { type: "pin", q: "Where is this snowy Christmas village?", image: "images/rovaniemi.jpg", lat: 66.5436, lon: 25.8473, place: "Santa Claus Village, Rovaniemi, Finland", view: "europe", range: 1500 },
-        { type: "pin", q: "Where is this?", image: "images/rockefeller.jpg", lat: 40.7587, lon: -73.9787, place: "Rockefeller Center, New York", view: "world" },
-        { type: "pin", q: "Where is this?", image: "images/harbin.jpg", lat: 45.80, lon: 126.53, place: "Harbin Ice and Snow Festival, China", view: "world" },
-        // "Merry Christmas" in other languages: pin where it's spoken
-        { type: "pin", q: "🗣️ “መልካም ገና” (Melkam Gena) is Merry Christmas in Amharic. Where is it spoken?", lat: 9.03, lon: 38.74, place: "Ethiopia (Addis Ababa)", view: "world" },
-        { type: "pin", q: "🗣️ “შობას გილოცავთ” (Shobas gilotsavt) is Merry Christmas in Georgian. Where is it spoken?", lat: 41.715, lon: 44.827, place: "Georgia (Tbilisi)", view: "world" },
-        { type: "pin", q: "🗣️ “Meri Kirihimete” is Merry Christmas in Māori. Where is it spoken?", lat: -38.68, lon: 176.07, place: "New Zealand", view: "world" },
-        { type: "pin", q: "🗣️ “Njohya ar pa 'mu̲i ne njohya 'na'yo nje̲ya” is Merry Christmas in Querétaro Otomi. Where is it spoken?", lat: 20.19, lon: -100.14, place: "Querétaro, Mexico", view: "world" },
-        { type: "pin", q: "🗣️ “אַ פֿריילעכן ניטל” (A freylekhn nitl) is Merry Christmas in Yiddish. Where is it spoken most today?", lat: 31.778, lon: 35.235, place: "Israel (Jerusalem)", view: "world" },
+        { type: "pin", q: "🗣️ “შობას გილოცავთ” means Merry Christmas. Where is it spoken?", lat: 41.715, lon: 44.827, place: "Georgia (Tbilisi)", view: "world" },
+        { type: "pin", q: "Where is this snowy Christmas village?", art: "images/rovaniemi.jpg", lat: 66.5436, lon: 25.8473, place: "Santa Claus Village, Rovaniemi, Finland", view: "europe", range: 1500 },
+        { type: "pin", q: "🗣️ “Meri Kirihimete” means Merry Christmas. Where is it spoken?", lat: -38.68, lon: 176.07, place: "New Zealand", view: "world" },
+        { type: "pin", q: "Where is this?", art: "images/rockefeller.jpg", lat: 40.7587, lon: -73.9787, place: "Rockefeller Center, New York", view: "world" },
+        { type: "pin", q: "🗣️ “Njohya ar pa 'mu̲i ne njohya 'na'yo nje̲ya” means Merry Christmas. Where is it spoken?", lat: 20.19, lon: -100.14, place: "Querétaro, Mexico", view: "world" },
+        { type: "pin", q: "Where is this?", art: "images/harbin.jpg", lat: 45.80, lon: 126.53, place: "Harbin Ice and Snow Festival, China", view: "world" },
+        { type: "pin", q: "🗣️ “אַ פֿריילעכן ניטל” means Merry Christmas. Where is it spoken most today?", lat: 31.778, lon: 35.235, place: "Israel (Jerusalem)", view: "world" },
       ],
     },
 
     // ------------------------------------------------------------------
     {
       title: "The Ashleigh Round",
+      image: "images/ashleigh/ash-title.jpg",
       subtitle: "We asked Ashleigh. Now you guess what she said.",
       time: 30,
+      hideOptions: true,
       questions: [
         // Ask Ashleigh, then add  answer: 0/1/2/3  to each one (0 = first option).
         // Questions without an answer are answered live by Ashleigh on her phone.
-        { type: "about", person: "Ashleigh", q: "What would Ashleigh rather unwrap?", options: ["Fluffy socks", "A spa day", "Cash in a card", "A puppy (sorry, landlord)"] },
-        { type: "about", person: "Ashleigh", q: "Ashleigh's ultimate Christmas film?", options: ["Elf", "Home Alone", "Love Actually", "The Holiday"] },
-        { type: "about", person: "Ashleigh", q: "How does Ashleigh wrap presents?", options: ["Perfect corners, ribbon, bow", "Lots of tape, lots of hope", "Gift bags only", "Gets someone else to do it"] },
-        { type: "about", person: "Ashleigh", q: "4pm on Christmas Day. Where is Ashleigh?", options: ["Asleep on the sofa", "Fighting over a board game", "On her third Baileys", "Doing the washing up"] },
-        { type: "about", person: "Ashleigh", q: "Which Christmas character is Ashleigh most like?", options: ["The Grinch", "Buddy the Elf", "Kevin McCallister", "Mrs Claus"] },
-        { type: "about", person: "Ashleigh", q: "The one Christmas dinner item Ashleigh would fight for?", options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Yorkshire puddings (yes, at Christmas)"] },
-        { type: "about", person: "Ashleigh", q: "First thing Ashleigh does on Christmas morning?", options: ["Opens presents", "Coffee. Then talk.", "Checks her phone", "Goes back to sleep"] },
-        { type: "about", person: "Ashleigh", q: "Ashleigh's Christmas karaoke song?", options: ["All I Want for Christmas Is You", "Last Christmas", "Fairytale of New York", "Merry Xmas Everybody"] },
-        { type: "about", person: "Ashleigh", q: "How many Quality Street could Ashleigh eat in one sitting?", options: ["5, she has self-control", "15", "30", "The whole tin, and she'd hide the evidence"] },
-        { type: "about", person: "Ashleigh", q: "What would Ashleigh secretly re-gift?", options: ["A smellies set", "Novelty socks", "A candle", "A book she'll never read"] },
+        { topic: "Film", type: "about", person: "Ashleigh", q: "Which Christmas character is Ashleigh most like?", options: ["The Grinch", "Kevin McCallister", "Buddy the Elf", "Frosty the Snowman", "Rudolph"], answer: 2, art: "images/ashleigh/film.jpg" },
+        { topic: "Tits", type: "choice", q: "Which common British tit has a black stripe down its yellow belly?", options: ["Blue tit", "The great tit", "Coal tit", "Kate"], answer: 1, art: "images/ashleigh/ash-bird.jpg" },
+        { topic: "Rounders", type: "choice", q: "How many players are on a standard UK rounders team?", options: ["7", "9", "11", "15"], answer: 1, art: "images/ashleigh/ash-rounders.jpg" },
+        { topic: "Japan", type: "choice", q: "What is the nickname for a Japanese manhole enthusiast?", options: ["A Lidhead", "A Drain Spotter", "A Manholer", "A Futa-otaku"], answer: 2, art: "images/ashleigh/japan.jpg" },
+        { topic: "Knees", type: "choice", multi: true, q: "Which of these surgeries did Ashleigh have?", options: ["ACL reconstruction", "Meniscus repair", "Meniscus trim", "Microfracture"], answer: [0, 1, 2, 3], art: "images/ashleigh/zimmer.jpg" },
+        { topic: "Tits", type: "choice", q: "Which pair of tits attempted to break into Kevin McCallister's house?", options: ["Ant and Dec", "Bert and Ernie", "Harry and Marv", "Statler and Waldorf"], answer: 2, art: "images/ashleigh/ash-traps.jpg" },
+        { topic: "Drinks", type: "about", person: "Ashleigh", q: "What is Ashleigh's favourite Christmas drink?", options: ["Baileys", "Mulled wine", "Snowball", "Prosecco"], answer: 1, art: "images/ashleigh/ash-cheers.jpg" },
+        { topic: "Paralympics", type: "choice", q: "In wheelchair rugby, how many players per team are on court at once?", options: ["3", "4", "5", "7"], answer: 1, art: "images/ashleigh/wheelchair.jpg" },
+        { topic: "UFC", type: "choice", q: "Who is the best UFC fighter of all time?", options: ["Conor McGregor", "Logan Paul", "Jon Jones", "Oleksandr Usyk"], answer: 2, art: "images/ashleigh/ash-camp.jpg" },
+        { topic: "Tits", type: "choice", q: "What is the average bra size in the UK?", options: ["34B", "36C", "36DD", "38E"], answer: 2, art: "images/ashleigh/ash-results.jpg" },
       ],
     },
   ],
 
   // ====================================================================
-  //  PHYSICAL CHALLENGES: each one interrupts the quiz at a random point.
+  //  PHYSICAL CHALLENGES: each one interrupts the quiz.
+  //    after: [2, 5]  runs it straight after round 2, question 5
+  //    (leave "after" out and it pops up at a random point instead)
   //
   //  Knockouts (one player out each round until one remains):
   //    reaction, tapfrenzy, shake, stopclock, shout
@@ -357,15 +377,17 @@ window.QUIZ = {
   //  Tasks (done in the room; you drag everyone into order at the end):
   //    { type: "task", title: "...", task: "What to do", time: 60 }
   //    race: true  adds a DONE button on phones, so you can see who finished first
+  //    image: "images/..."  a picture on the big screen while everyone gets ready
+  //    skipReady: true   no Ready step: it starts the moment it comes up
   // ====================================================================
   challenges: [
-    { type: "reaction" },
-    { type: "tapfrenzy" },
-    { type: "shake" },
-    { type: "stopclock" },
-    { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE" },
-    { type: "task", title: "Hide the Satsuma", task: "Hide a satsuma somewhere in this room while the host covers their eyes. NOT on your person! Then the host has 30 seconds to find them. The last one found wins.", time: 90 },
-    { type: "task", title: "Spoon Nose", task: "Balance a spoon on your nose. Last spoon standing wins! The host calls it." },
+    { type: "reaction", after: [1, 7], image: "images/people/hannah-reaction.jpg" },
+    { type: "tapfrenzy", after: [3, 3], image: "images/ashleigh/tap-frenzy.jpg" },
+    { type: "shake", after: [5, 5], image: "images/people/tim-shake.jpg" },
+    { type: "stopclock", after: [4, 3], image: "images/ashleigh/stop-the-clock.jpg" },
+    { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE", after: [2, 5], skipReady: true, image: "images/ashleigh/sock-hunt.jpg" },
+    { type: "task", title: "Hide the Satsuma", task: "Hide a satsuma somewhere in this room while the host covers their eyes. NOT on your person! Then the host has 30 seconds to find them. The last one found wins.", time: 90, after: [3, 8] },
+    { type: "task", title: "Spoon Nose", task: "Balance a spoon on your nose. Last spoon standing wins! The host calls it.", after: [6, 5], image: "images/people/charlotte-spoon.jpg" },
     // More ideas:
     // { type: "task", title: "Hat Trick", task: "Put something on your head that ISN'T a hat", race: true, button: "DONE" },
     // { type: "task", title: "Crack Up", task: "Make the host laugh. No touching.", time: 60 },

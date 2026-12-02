@@ -74,6 +74,11 @@
   // =====================================================================
   // two people for a face-off, favouring whoever has come up least so far
   function pickFaceoff(si) {
+    const want = curQ()?.pair;
+    if (want?.length === 2) {
+      const ids = want.map((n) => candIds().find((id) => Q.norm(nameOf(id)) === Q.norm(n)));
+      if (ids.every(Boolean)) return ids;
+    }
     const seen = {};
     Object.entries(S.face).forEach(([k, ids]) => { if (+k !== si) ids.forEach((id) => { seen[id] = (seen[id] || 0) + 1; }); });
     return shuffle(candIds()).sort((a, b) => (seen[a] || 0) - (seen[b] || 0)).slice(0, 2);
@@ -86,7 +91,9 @@
       steps.push({ k: "round", r: ri });
       r.questions.forEach((_, qi) => steps.push({ k: "q", r: ri, i: qi }));
     });
-    const chs = shuffle((QZ.challenges || []).map((_, ci) => ({ k: "ch", c: ci })));
+    const fixed = [], loose = [];
+    (QZ.challenges || []).forEach((c, ci) => (Array.isArray(c.after) ? fixed : loose).push({ k: "ch", c: ci }));
+    const chs = shuffle(loose);
     const slots = [];
     for (let i = 1; i < steps.length - 1; i++) {
       if (steps[i].k === "q" && steps[i + 1].k === "q" && steps[i].i >= 1) slots.push(i + 1);
@@ -102,6 +109,12 @@
     const uniq = [...new Set(picks)].sort((a, b) => b - a);
     uniq.forEach((pos, n) => steps.splice(pos, 0, chs[n]));
     chs.slice(uniq.length).forEach((c) => steps.push(c));
+    // challenges with  after: [round, question]  go straight after that question
+    fixed.forEach((c) => {
+      const [r, q] = QZ.challenges[c.c].after;
+      const at = steps.findIndex((s) => s.k === "q" && s.r === r - 1 && s.i === q - 1);
+      if (at >= 0) steps.splice(at + 1, 0, c); else steps.push(c);
+    });
     // secret missions pop up halfway through round 1
     if (QZ.missions?.length) {
       const firstR = steps.find((s) => s.k === "round")?.r ?? 0;
@@ -138,7 +151,7 @@
   function answerText(q, si = S.si) {
     switch (q.type) {
       case "tension": return `10th: ${[].concat(q.list[9])[0]}`;
-      case "choice": return q.options[q.answer];
+      case "choice": return q.multi ? q.answer.map((i) => q.options[i]).join(" + ") : q.options[q.answer];
       case "text": {
         const first = partsOf(q).map((p) => p[0] || "");
         if (!q.labels) return first.join("  +  ");
@@ -175,14 +188,24 @@
   // =====================================================================
   //  Scoring
   // =====================================================================
-  function textFrac(q, given) {
-    const parts = partsOf(q), used = new Set();
-    let c = 0;
-    (Array.isArray(given) ? given : [given]).forEach((g) => {
-      const k = parts.findIndex((p, i) => !used.has(i) && Q.isMatch(g, p));
-      if (k >= 0) { used.add(k); c++; }
+  // each box a player typed, right or wrong; the host can flip any box (S.ovp)
+  function textBoxes(si, id) {
+    const q = qOf(step(si)), a = S.ans[si]?.[id];
+    if (!a) return [];
+    const parts = partsOf(q), used = new Set(), flip = S.ovp?.[si]?.[id] || {};
+    return (Array.isArray(a.a) ? a.a : [a.a]).map((g, b) => {
+      const k = g ? parts.findIndex((p, i) => !used.has(i) && Q.isMatch(g, p)) : -1;
+      if (k >= 0) used.add(k);
+      return { text: g || "", ok: flip[b] !== undefined ? flip[b] : k >= 0 };
     });
-    return c / parts.length;
+  }
+  function markBox(id, b) {
+    const box = textBoxes(S.si, id)[b];
+    if (!box || curQ()?.type !== "text") return;
+    if (S.ov[S.si]) delete S.ov[S.si][id]; // a box mark replaces any whole-answer tick
+    ((S.ovp ||= {})[S.si] ||= {})[id] ||= {};
+    S.ovp[S.si][id][b] = !box.ok;
+    save(); render(); broadcast();
   }
   // "aim for 10th": where an answer sits on the hidden list (1-based), or 0 if it isn't on it
   const NUMWORDS = /^(the )?(\d+(st|nd|rd|th)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b\s*/i;
@@ -193,7 +216,15 @@
     const k = find(true);  // an exact match beats a near one ("Home Alone 2" isn't "Home Alone")
     return (k >= 0 ? k : find(false)) + 1;
   }
-  const tensionPts = (rank) => (!rank ? 0 : rank <= 10 ? rank * 100 : -(rank - 10) * 200);
+  // #1–10 score 100–1000; past 10 on the list costs 500; an answer that isn't on the list costs 300
+  const TENSION_OVER = -500, TENSION_WRONG = -300;
+  const tensionPts = (rank) => (!rank ? TENSION_WRONG : rank <= 10 ? rank * 100 : TENSION_OVER);
+  const TENSION_STEP = 1300; // reveal: one row every 1.3s from #1 to #10
+  let tensionTimer = null;
+  // Tension waits for the host to press Reveal (when everyone's in or time's up)
+  function hostReveals(q) { return q?.type === "tension"; }
+  const TOPIC_MS = 2000;
+  function inTopic() { return S.phase === "question" && Date.now() < (S.topicUntil || 0); }
 
   function frac(si, id) { // 0..1, how right
     const q = qOf(step(si));
@@ -202,8 +233,13 @@
     const a = S.ans[si]?.[id];
     if (!a || !q) return 0;
     switch (q.type) {
-      case "choice": return a.a === q.answer ? 1 : 0;
-      case "text": return textFrac(q, a.a);
+      case "choice": {
+        if (!q.multi) return a.a === q.answer ? 1 : 0;
+        if (!Array.isArray(a.a)) return 0; // a share for each right tick, minus any wrong ones
+        const right = a.a.filter((i) => q.answer.includes(i)).length;
+        return Math.max(0, right - (a.a.length - right)) / q.answer.length;
+      }
+      case "text": return Math.min(1, textBoxes(si, id).filter((b) => b.ok).length / partsOf(q).length);
       case "tension": return tensionPts(tensionRank(q, a.a)) > 0 ? 1 : 0;
       case "about": { const t = aboutAnswer(si); return t !== null && id !== aboutTarget(si) && a.a === t ? 1 : 0; }
       case "match": { const left = S.shuf[si].left; return a.a.filter((k, r) => k === left[r]).length / left.length; }
@@ -243,15 +279,33 @@
     return s;
   }
   const pinKm = (q, a) => Q.km(a, [q.lat, q.lon]);
+  // pins: up to 500 for where you came (closest 500 … furthest 0, ties share) + up to 500 for being actually close
+  function pinPts(si, id) {
+    const q = qOf(step(si)), got = S.ans[si] || {};
+    if (!got[id]) return 0;
+    const kms = Object.fromEntries(Object.entries(got).map(([pid, a]) => [pid, pinKm(q, a.a)]));
+    const N = Object.keys(kms).length, place = 1 + Object.values(kms).filter((k) => k < kms[id] - 0.5).length;
+    const near = Math.max(0, 1 - kms[id] / (q.range || 3000));
+    return Math.round(placePts(N, place) / 2 + 500 * near);
+  }
 
-  function pts(si, id) {
+  // extra points a question gives for picking one option (bonus: { option, points, text })
+  function bonusPts(si, id) {
+    const st = step(si);
+    if (!st || st.k !== "q") return 0;
+    const b = qOf(st).bonus, a = S.ans[si]?.[id];
+    if (!b || !a) return 0;
+    return (Array.isArray(a.a) ? a.a.includes(b.option) : a.a === b.option) ? b.points : 0;
+  }
+  function pts(si, id) { return basePts(si, id) + bonusPts(si, id); }
+  function basePts(si, id) {
     const st = step(si);
     if (!st) return 0;
     if (st.k === "ch") return S.ch[si]?.points?.[id] || 0;
     if (st.k !== "q") return 0;
     const q = qOf(st), a = S.ans[si]?.[id];
     switch (q.type) {
-      case "pin": return a ? Math.round(1000 * Math.max(0, 1 - pinKm(q, a.a) / (q.range || 3000))) : 0;
+      case "pin": return pinPts(si, id);
       case "vote": case "poll": case "faceoff": return a && topChoices(si).includes(a.a) ? 500 : 0;
       case "funny": return 250 * (funnyVotes(si)[id] || 0);
       case "whowrote": return whoWroteScore(si, id);
@@ -271,9 +325,17 @@
     const f = frac(si, id);
     return f ? Math.round((500 + 500 * (a ? a.t : 0)) * f) : 0;
   }
+  // Tension reveal counts up a row at a time: how many rows are on screen so far (list length + 1 = all done)
+  function tensionShown() {
+    const q = curQ();
+    if (S.phase !== "reveal" || q?.type !== "tension") return Infinity;
+    return Math.min(q.list.length + 1, Math.floor((Date.now() - (S.revealAt || 0)) / TENSION_STEP) + 1);
+  }
+  const tensionCounting = () => tensionShown() <= (curQ()?.list?.length ?? 0);
   function revealed(si) {
     if (si < S.si) return true;
     if (si > S.si) return false;
+    if (S.phase === "reveal" && tensionCounting()) return false; // scores land when the count-up ends
     if (["reveal", "board", "final"].includes(S.phase)) return true;
     return S.phase === "challenge" && S.ch[si]?.stage === "done";
   }
@@ -282,9 +344,12 @@
     const list = Object.entries(S.players).map(([id, p]) => {
       let score = 0;
       for (let i = 0; i < n; i++) if (revealed(i)) score += pts(i, id);
-      if (missionsShown() && S.missionOk?.[id]) score += MISSION_PTS();
+      if (S.missionOk?.[id]) score += MISSION_PTS(); // counts as soon as the host confirms it
       return { id, name: p.name, score };
     });
+    for (const name of QZ.players || []) { // everyone on the list shows, joined or not
+      if (!list.some((p) => p.name.toLowerCase() === name.toLowerCase())) list.push({ id: "absent:" + name, name, score: 0 });
+    }
     list.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
     let rank = 0, last = null;
     list.forEach((p, i) => { if (p.score !== last) { rank = i + 1; last = p.score; } p.rank = rank; });
@@ -305,12 +370,13 @@
       if (S.phase !== "lobby") assignMissions(); // anyone who joined late
       s.missions = Object.fromEntries(Object.entries(S.missions).map(([id, k]) => [id, QZ.missions[k]]));
       s.missionDone = Object.keys(S.missionDone || {});
-      if (missionsShown()) { s.missionOk = Object.keys(S.missionOk || {}).filter((id) => S.missionOk[id]); s.missionPts = MISSION_PTS(); }
+      s.missionOk = Object.keys(S.missionOk || {}).filter((id) => S.missionOk[id]); // host-confirmed (announced on the TV already)
+      if (missionsShown()) s.missionPts = MISSION_PTS();
     }
     if (!st || st.k === "secret") return s;
     if (st.k !== "ch") {
       const R = QZ.rounds[st.r];
-      s.round = { n: st.r + 1, of: QZ.rounds.length, title: R.title, subtitle: R.subtitle || "" };
+      s.round = { n: st.r + 1, of: QZ.rounds.length, title: R.title, subtitle: R.subtitle || "", image: R.image || null };
     }
     if (st.k === "q") {
       const q = qOf(st), si = S.si;
@@ -318,7 +384,7 @@
       s.qof = QZ.rounds[st.r].questions.length;
       if (["question", "voting", "guess", "reveal"].includes(S.phase)) {
         s.q = {
-          type: q.type, q: q.q, options: optionsFor(q, si), image: q.image || null, hat: q.hat || null,
+          type: q.type, q: q.q, topic: q.topic || null, multi: !!q.multi, options: optionsFor(q, si), image: q.image || null, hat: q.hat || null,
           time: qTime(st), parts: q.type === "text" ? partsOf(q).length : 1, labels: q.labels || (q.type === "tension" ? ["Your answer"] : null),
           listLen: q.type === "tension" ? q.list.length : null,
           view: q.type === "pin" ? q.view || "world" : null, person: q.person || null,
@@ -338,6 +404,7 @@
         s.answered = Object.keys(S.ans[si] || {});
       }
       if (S.phase === "question") s.remaining = Math.max(0, S.endsAt - Date.now());
+      if (inTopic()) s.topicIntro = curQ()?.topic || "";
       if (S.phase === "question" && q.type === "tension") {
         s.dup = S.dup?.[si] || null;
         s.claimed = Object.values(S.ans[si] || {}).filter((x) => tensionRank(q, x.a)).length;
@@ -370,10 +437,16 @@
     const r = { type: q.type, answerText: answerText(q), results: {} };
     for (const id of playerIds()) {
       const a = ans[id];
-      r.results[id] = { answered: !!a, frac: frac(si, id), pts: pts(si, id) };
+      r.results[id] = { answered: !!a, frac: frac(si, id), pts: pts(si, id), bonus: bonusPts(si, id) };
       if (q.type === "pin" && a) r.results[id].km = Math.round(pinKm(q, a.a));
       if (q.type === "number" && a) r.results[id].guess = a.a;
-      if (q.type === "tension" && a) Object.assign(r.results[id], { rank: tensionRank(q, a.a), said: a.a[0] });
+      if (q.type === "tension" && a) {
+        const k = tensionRank(q, a.a);
+        Object.assign(r.results[id], { rank: k, said: a.a[0] });
+        // not on screen yet: the phone just says "watch the screen"
+        const onScreen = k ? k <= tensionShown() : tensionShown() > q.list.length; // wrong answers show in the summary at the end
+        if (!onScreen) r.results[id] = { answered: true, pending: true, said: a.a[0] };
+      }
     }
     if (q.type === "choice") r.answer = q.answer;
     if (q.type === "tension") r.answerText = [].concat(q.list[9])[0];
@@ -403,20 +476,208 @@
   let conn = null;
   function connect() {
     if (conn) conn.close();
-    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, mission: onMission, vote: onVote, guess: onGuess, chres: onChres, hello: broadcast }, (status) => {
+    conn = Q.connect(S.room, { join: onJoin, answer: onAnswer, mission: onMission, vote: onVote, guess: onGuess, chres: onChres, chready: onChready, hello: broadcast, cmd: onCmd }, (status) => {
       $conn.className = "conn " + (status === "SUBSCRIBED" ? "ok" : "bad");
       $conn.textContent = status === "SUBSCRIBED" ? "Live" : "Reconnecting…";
       if (status === "SUBSCRIBED") broadcast();
     });
   }
-  function broadcast() { if (conn) conn.send("state", publicState()); }
+  function broadcast() { if (conn) conn.send("state", publicState()); sendHost(); }
   setInterval(broadcast, 2000);
+
+  // =====================================================================
+  //  Host remote (remote.html on the host's own phone): the answers,
+  //  who has answered, what's next, and the buttons. While it's connected
+  //  the TV hides its buttons.
+  // =====================================================================
+  if (!S.rkey) { S.rkey = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10); save(); }
+  let remoteSeen = 0, showRemoteQr = false;
+  const remoteOn = () => Date.now() - remoteSeen < 12000;
+  const remoteUrl = () => new URL("remote.html", location.href).href + `?room=${S.room}&key=${S.rkey}`;
+  setInterval(() => { if (document.body.classList.contains("remote-on") !== remoteOn()) render(); }, 2000);
+  function onCmd({ key, a }) {
+    if (key !== S.rkey) return;
+    const fresh = !remoteOn();
+    remoteSeen = Date.now();
+    if (fresh) showRemoteQr = false;
+    if (a === "primary") { const b = document.getElementById("primary"); if (b && !b.disabled) return primary(); }
+    else if (a === "skip" && S.phase !== "lobby" && S.phase !== "final") return skip();
+    else if (a === "replay") playCur();
+    else if (/^(up|down|tie):/.test(String(a)) && S.phase === "challenge" && curCh()?.stage === "judge") {
+      const cs = curCh(), k = a.indexOf(":"), cmd = a.slice(0, k), id = a.slice(k + 1), i = cs.order.indexOf(id);
+      if (i < 0) return;
+      if (cmd === "tie") { if (i > 0) (cs.ties ||= {})[id] = !cs.ties[id]; }
+      else { const j = cmd === "up" ? i - 1 : i + 1; if (j >= 0 && j < cs.order.length) [cs.order[i], cs.order[j]] = [cs.order[j], cs.order[i]]; }
+      save(); render(); broadcast(); return;
+    }
+    else if (String(a).startsWith("mark:")) { const k = a.lastIndexOf(":"); return markBox(a.slice(5, k), Number(a.slice(k + 1))); }
+    else if (String(a).startsWith("mission:") && S.missions && S.missions[a.slice(8)] !== undefined && S.phase !== "final") {
+      const id = a.slice(8);
+      (S.missionOk ||= {})[id] = !S.missionOk[id];
+      if (S.missionOk[id]) { // big-screen pop-up for a few seconds
+        S.missionPop = { id, at: Date.now() };
+        Sound.fanfare();
+        setTimeout(() => { if (S.missionPop?.id === id) { S.missionPop = null; save(); render(); } }, MISSION_POP_MS);
+      } else if (S.missionPop?.id === id) S.missionPop = null;
+      save(); render(); broadcast(); return;
+    }
+    else if (a === "back" && S.phase !== "lobby" && S.steps && S.si > 0) { S.si -= 2; return advance(); }
+    if (fresh) render(); else sendHost();
+  }
+  function stepLabel(st) {
+    if (!st) return "Final results";
+    if (st.k === "q") return `Q${st.i + 1}: ${qOf(st).q}`;
+    if (st.k === "ch") return `⚠️ Challenge: ${chTitle(chOf(st))}`;
+    if (st.k === "round") return `Round ${st.r + 1}: ${QZ.rounds[st.r].title}`;
+    return "🤫 Secret missions";
+  }
+  function hostState() {
+    const st = step(), q = curQ(), si = S.si, btn = document.getElementById("primary");
+    const h = {
+      room: S.room, phase: S.phase, btn: btn ? btn.textContent.trim() : "", btnOff: !btn || btn.disabled,
+      canBack: S.phase !== "lobby" && !!S.steps && S.si > 0, replay: !!(q && (q.audio || q.clip) && ["question", "reveal"].includes(S.phase)),
+      players: playerIds().map(nameOf), next: S.phase === "lobby" ? stepLabel(buildSteps()[0]) : stepLabel(step(si + 1)),
+    };
+    if (st && (st.k === "q" || st.k === "round")) {
+      const R = QZ.rounds[st.r];
+      h.round = { n: st.r + 1, of: QZ.rounds.length, title: R.title, subtitle: R.subtitle || "", count: R.questions.length, image: R.image || null };
+    }
+    if (q && ["question", "voting", "guess", "reveal"].includes(S.phase)) {
+      const rd = revealData();
+      Object.assign(h, { qn: st.i + 1, q: q.q, topic: q.topic || "", type: q.type, image: q.image || null, options: optionsFor(q, si), answer: rd.answerText || "" });
+      if (q.type === "choice") h.right = q.multi ? q.answer : [q.answer];
+      if (isAbout(q)) { const t = aboutAnswer(si); h.right = t === null ? [] : [t]; if (t === null) h.answer = `${q.person} picks live on their phone`; }
+      if (["vote", "poll", "faceoff"].includes(q.type)) h.answer = "No right answer: the majority wins";
+      if (q.type === "funny") h.answer = "Funniest answer wins: everyone votes";
+      if (q.type === "whowrote") h.answer = "Everyone guesses who wrote each answer";
+      if (q.type === "tension") h.list = q.list.map((x) => [].concat(x)[0]);
+      if (q.quote) h.quote = q.quote;
+      if (q.type === "pin") { // how far each pin was, closest first
+        const got = S.ans[si] || {};
+        h.pins = playerIds().map((id) => ({ n: nameOf(id), km: got[id] ? Math.round(pinKm(q, got[id].a)) : null, p: pts(si, id) }))
+          .sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity));
+        h.place = q.place || "";
+      }
+      if (q.type === "text") { // typed answers: the host marks them on the remote
+        const parts = partsOf(q);
+        h.mark = {
+          labels: q.labels || parts.map(() => "Answer"), answers: parts.map((p) => [].concat(p)[0]),
+          rows: playerIds().map((id) => ({ id, n: nameOf(id), boxes: textBoxes(si, id), pts: pts(si, id) })),
+        };
+      }
+      const who = answerers(si), got = S.ans[si] || {};
+      h.done = who.filter((id) => got[id]).map(nameOf);
+      h.waiting = who.filter((id) => !got[id]).map(nameOf);
+      if (S.phase === "question") h.left = Math.max(0, S.endsAt - Date.now() - Math.max(0, (S.topicUntil || 0) - Date.now()));
+      if (S.phase === "reveal") h.scores = playerIds().map((id) => ({ n: nameOf(id), p: pts(si, id) })).sort((a, b) => b.p - a.p);
+    }
+    if (S.phase === "challenge") {
+      const c = chOf(st), cs = curCh();
+      h.ch = { title: chTitle(c), how: chHow(c), stage: cs.stage, alive: (cs.alive || []).map(nameOf) };
+      if (cs.stage === "intro") h.ch.notReady = cs.entrants.filter((id) => S.players[id] && !cs.ready?.[id]).map(nameOf);
+      if (cs.stage === "run" && chDef(c).judge) h.ch.pressed = Object.keys(cs.res).sort((a, b) => cs.res[a] - cs.res[b]).map(nameOf);
+      if (cs.stage === "judge") { const pl = judgedPlaces(cs); h.ch.order = cs.order.map((id) => ({ id, n: nameOf(id), place: pl[id], tie: !!cs.ties?.[id] })); }
+    }
+    if (["board", "final", "missions"].includes(S.phase)) h.top = standings().slice(0, 12).map((p) => ({ n: p.name, s: p.score, r: p.rank }));
+    if (S.phase === "missions") h.note = "Tick who really did their mission on the TV.";
+    if (S.missions && S.phase !== "lobby") {
+      h.missions = playerIds().filter((id) => S.missions[id] !== undefined)
+        .map((id) => ({ id, n: nameOf(id), m: QZ.missions[S.missions[id]] || "", ok: !!S.missionOk?.[id], said: !!S.missionDone?.[id] }))
+        .sort((a, b) => a.n.localeCompare(b.n));
+    }
+    return h;
+  }
+  // tools/preview.html drives the TV from outside: jump straight to any step
+  window.QuizHost = {
+    steps() { if (!S.steps) { S.steps = buildSteps(); save(); } return S.steps.map((st, si) => ({ si, k: st.k, r: st.r, i: st.i, label: stepLabel(st) })); },
+    goto(si) { if (!S.steps) S.steps = buildSteps(); S.si = si - 1; advance(); },
+    room: () => S.room, key: () => S.rkey, si: () => S.si,
+    reset(newRoom) { // newRoom: a brand-new room code, so no other open TV can answer the preview's phones
+      const k = S.rkey;
+      S = fresh(newRoom ? undefined : S.room); S.rkey = k; save();
+      if (newRoom) connect();
+      render(); broadcast();
+    },
+    // preview only: pretend these people have joined; they answer every question on their own
+    bots(names) { S.bots = names.map((n) => "bot:" + n); names.forEach((n) => { S.players["bot:" + n] = { name: n }; }); save(); render(); broadcast(); },
+    // preview only: the phone becomes this player; everyone else keeps answering on their own
+    human(name) { S.bots = Object.keys(S.players).filter((id) => id.startsWith("bot:") && id !== "bot:" + name); save(); render(); broadcast(); },
+  };
+
+  // ---- preview bots: random answers a few seconds into each question ----
+  const botQueued = new Set();
+  const pick = (n) => Math.floor(Math.random() * n);
+  const shuffled = (n) => { const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--) { const j = pick(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function botAnswer(q, si) {
+    switch (q.type) {
+      case "choice": case "about": case "poll": { const k = pick(q.options.length); return q.multi ? [k] : k; }
+      case "faceoff": return (S.face[si] || []).length ? pick(S.face[si].length) : null;
+      case "tension": { const l = q.list.map((x) => [].concat(x)[0]); return [l[pick(l.length)]]; }
+      case "text": return partsOf(q).map((p) => (Math.random() < 0.5 && [].concat(p)[0]) || "No idea");
+      case "funny": case "whowrote": return ["A sprout in a hat", "Mum's fault", "Too much mulled wine", "The dog did it"][pick(4)];
+      case "vote": { const c = candIds(); return c.length ? c[pick(c.length)] : null; }
+      case "pin": return [pick(140) - 60, pick(340) - 170];
+      case "number": return pick(100);
+      case "match": return shuffled(q.pairs.length);
+      case "order": return shuffled(q.items.length);
+    }
+    return null;
+  }
+  function runBots() {
+    if (S.bots && S.phase === "challenge" && curCh()?.stage === "intro") {
+      for (const id of S.bots) {
+        const key = `${S.room}:ready:${S.si}:${id}`;
+        if (botQueued.has(key)) continue;
+        botQueued.add(key);
+        setTimeout(() => onChready({ id }), 1000 + Math.random() * 3000);
+      }
+    }
+    if (S.bots && S.phase === "challenge" && curCh()?.stage === "run" && !chDef(chOf(step())).judge) {
+      const cs = curCh(), token = cs.token;
+      const fake = { reaction: () => (Math.random() < 0.1 ? -1 : 180 + pick(420)), tapfrenzy: () => 20 + pick(40), shake: () => 100 + pick(900), stopclock: () => 8000 + pick(4000), shout: () => 40 + pick(50) }[cs.type];
+      for (const id of S.bots) {
+        const key = `${S.room}:ch:${token}:${id}`;
+        if (!fake || botQueued.has(key) || !cs.alive.includes(id)) continue;
+        botQueued.add(key);
+        const v = fake();
+        setTimeout(() => onChres({ id, token, v }), cs.delay + (v > 0 && v < 5000 ? v : 500));
+      }
+    }
+    if (S.bots && S.phase === "challenge" && curCh()?.stage === "run" && chOf(step()).race) { // race tasks: "got one!" at random times
+      const cs = curCh(), token = cs.token;
+      for (const id of S.bots) {
+        const key = `${S.room}:race:${token}:${id}`;
+        if (botQueued.has(key)) continue;
+        botQueued.add(key);
+        setTimeout(() => onChres({ id, token, v: 1 }), 3000 + Math.random() * 12000);
+      }
+    }
+    if (!S.bots || S.phase !== "question") return;
+    const si = S.si, q = curQ(), run = S.endsAt; // run: this showing of the question (restarts get new answers)
+    if (!q) return;
+    for (const id of S.bots) {
+      const key = `${S.room}:${si}:${run}:${id}`;
+      if (botQueued.has(key) || S.ans[si]?.[id]) continue;
+      botQueued.add(key);
+      setTimeout(() => {
+        if (S.phase !== "question" || S.si !== si || S.endsAt !== run || !S.players[id]) return;
+        const a = botAnswer(q, si);
+        if (a !== null) onAnswer({ id, si, a });
+      }, Math.max(0, (S.topicUntil || 0) - Date.now()) + 1500 + Math.random() * 6000);
+    }
+  }
+  function sendHost() { if (conn && remoteOn()) conn.send("host", { key: S.rkey, h: hostState() }); }
 
   function onJoin({ id, name }) {
     name = String(name || "").trim().replace(/\s+/g, " ").slice(0, 20);
     if (!id || !name) return;
     id = String(id).slice(0, 64);
     if (S.kicked[id]) return conn.send("reject", { id, reason: "The host removed you from this game." });
+    if (QZ.players?.length) { // only the names on the list can play
+      const ok = QZ.players.find((n) => n.toLowerCase() === name.toLowerCase());
+      if (!ok) return conn.send("reject", { id, reason: `Sorry, only these names can play: ${QZ.players.join(", ")}.` });
+      name = ok;
+    }
     const taken = Object.entries(S.players).some(([pid, p]) => pid !== id && p.name.toLowerCase() === name.toLowerCase());
     if (taken) return conn.send("reject", { id, reason: `"${name}" is already taken. Try another name.` });
     const changed = !S.players[id] || S.players[id].name !== name;
@@ -429,12 +690,20 @@
 
   function onAnswer({ id, si, a }) {
     if (S.phase !== "question" || si !== S.si || !S.players[id]) return;
+    if (hostReveals(curQ()) && Date.now() > S.endsAt + 500) return broadcast(); // time's up
+    if (inTopic()) return; // still showing the topic
     const bucket = (S.ans[si] ||= {});
     if (bucket[id]) return broadcast(); // first answer counts
     const q = curQ();
     if (fixedAbout(q) && id === aboutTarget(si)) return;
     switch (q.type) {
       case "choice": case "about": case "poll":
+        if (q.multi) { // tick-all-that-apply: a sorted list of distinct options
+          if (!Array.isArray(a) || !a.length) return;
+          a = [...new Set(a.map(Number))].sort((x, y) => x - y);
+          if (a.some((i) => !Number.isInteger(i) || i < 0 || i >= q.options.length)) return;
+          break;
+        }
         a = Number(a);
         if (!Number.isInteger(a) || a < 0 || a >= q.options.length) return;
         break;
@@ -488,7 +757,7 @@
     const t = Math.max(0, Math.min(1, (S.endsAt - Date.now()) / (qTime(step()) * 1000)));
     bucket[id] = { a, t };
     save(); render(); broadcast();
-    if (answerers(si).every((pid) => bucket[pid])) {
+    if (!hostReveals(q) && answerers(si).every((pid) => bucket[pid])) {
       setTimeout(() => { if (S.phase === "question" && S.si === si) endQuestion(); }, 1200);
     }
   }
@@ -524,6 +793,7 @@
   //  Secret missions: everyone gets one, but the screen says only one person has
   // =====================================================================
   const MISSION_PTS = () => QZ.missionPoints || 500;
+  const MISSION_POP_MS = 7000;
   function assignMissions() {
     S.missions ||= {};
     const used = {};
@@ -537,7 +807,7 @@
   function onMission({ id }) {
     if (!S.missions || S.missions[id] === undefined || S.phase === "missions" || S.phase === "final") return;
     (S.missionDone ||= {})[id] = true;
-    save(); broadcast();
+    save(); render(); broadcast(); // render also tells the host remote
   }
   const missionsShown = () => S.phase === "missions" || S.phase === "final";
 
@@ -551,30 +821,37 @@
     S.si++;
     const st = step();
     if (!st) {
-      if (S.missions && S.phase !== "missions") { S.phase = "missions"; S.missionOk = { ...(S.missionDone || {}) }; }
+      if (S.missions && S.phase !== "missions") { S.phase = "missions"; S.missionOk = { ...(S.missionDone || {}), ...(S.missionOk || {}) }; }
       else S.phase = "final";
       save(); render(); broadcast(); return;
     }
-    if (st.k === "secret") { S.phase = "secret"; assignMissions(); }
+    // past the secret step (even after a jump or Back): everyone has a mission, so the buttons show
+    const secretAt = S.steps.findIndex((x) => x.k === "secret");
+    if (QZ.missions?.length && secretAt >= 0 && S.si > secretAt && !S.missions) assignMissions();
+    if (st.k === "secret") { S.phase = "secret"; assignMissions(); Sound.alarm(); }
     else if (st.k === "round") S.phase = "round";
     else if (st.k === "q") {
       const q = curQ(), si = S.si;
       S.phase = "question";
       S.ans[si] = {};
+      if (S.ovp) delete S.ovp[si];
       if (q.type === "match") {
         const idx = q.pairs.map((_, i) => i);
         S.shuf[si] = { left: shuffle([...idx]), right: shuffle([...idx]) };
       }
       if (q.type === "order") S.shuf[si] = { items: shuffle(q.items.map((_, i) => i)) };
       if (q.type === "faceoff") S.face[si] = pickFaceoff(si);
-      S.endsAt = Date.now() + qTime(st) * 1000;
-      if (q.clip) Music.playUrl(`${q.clip}.mp3`);
-      else if (q.audio) Music.play(q.audio);
+      // a question with a topic (the Ashleigh round) shows just the topic for 2s, then the question and the timer
+      S.topicUntil = q.topic ? Date.now() + TOPIC_MS : 0;
+      S.endsAt = Date.now() + (q.topic ? TOPIC_MS : 0) + qTime(st) * 1000;
+      if (q.topic) setTimeout(() => { if (S.phase === "question" && S.si === si) { render(); broadcast(); } }, TOPIC_MS + 50);
+      Music.stop(); // songs wait for the host to press Play
     } else if (st.k === "ch") {
       S.phase = "challenge";
       const c = chOf(st);
       S.ch[S.si] = { type: c.type, stage: "intro", round: 0, alive: playerIds(), entrants: playerIds(), res: {}, out: [], points: {}, token: "" };
       Sound.siren();
+      if (c.skipReady) return runRound(); // straight in: no Ready step
     }
     save(); render(); broadcast();
   }
@@ -607,10 +884,17 @@
   function showAuthor() { S.gstage = "shown"; save(); render(); broadcast(); }
   function reveal() {
     S.phase = "reveal";
-    const q = curQ();
-    if (q.clip) Music.playUrl(`${q.clip}-reveal.mp3`); // play the real thing
-    else if (q.audio) Music.play(q.audio, true); // play the real thing
+    S.revealAt = Date.now(); // Tension counts up from #1 from here
+    playCur(); // the real song plays straight away (the button plays it again)
     save(); render(); broadcast();
+  }
+  // Play button (TV or remote): the mangled clip during the question, the real song at the reveal
+  function playCur() {
+    const q = curQ();
+    if (!q || !(q.audio || q.clip)) return;
+    const real = S.phase === "reveal";
+    if (q.clip) Music.playUrl(`${q.clip}${real ? "-reveal" : ""}.mp3`);
+    else Music.play(q.audio, real);
   }
   function afterStep() {
     const next = step(S.si + 1);
@@ -650,16 +934,17 @@
       needs: def.needs || null, judge: !!def.judge, stage: cs.stage, round: cs.round, token: cs.token, delay: cs.delay || 0,
       elapsed: cs.stage === "run" ? Date.now() - cs.startAt : 0, time: c.time || 0,
       alive: cs.alive, entrants: cs.entrants, res: cs.res, lastOut: cs.lastOut || [],
-      ranking: cs.ranking || null,
+      ranking: cs.ranking || null, ready: Object.keys(cs.ready || {}),
     };
   }
 
   function runRound() {
     const cs = curCh(), def = chDef(chOf(step()));
-    cs.round++;
+    if (!(cs.stage === "roundover" && !cs.lastOut?.length)) cs.round++; // a replayed round keeps its number
     cs.stage = "run";
     cs.token = Math.random().toString(36).slice(2, 10);
     cs.res = {};
+    cs.at = {}; // when each result arrived (tie-breaks)
     cs.lastOut = [];
     cs.counter = 0;
     cs.delay = cs.type === "reaction" ? 2000 + Math.floor(Math.random() * 4000) : 0;
@@ -669,6 +954,16 @@
     if (to) chTimer = setTimeout(() => endRound(cs.token), to);
     save(); render(); broadcast();
   }
+
+  // everyone taps Ready on their phone before round 1 can start
+  function onChready({ id }) {
+    const cs = curCh();
+    if (S.phase !== "challenge" || !cs || cs.stage !== "intro" || !cs.entrants.includes(id)) return;
+    if ((cs.ready ||= {})[id]) return broadcast();
+    cs.ready[id] = true;
+    save(); render(); broadcast();
+  }
+  const chAllReady = (cs) => cs.entrants.filter((id) => S.players[id]).every((id) => cs.ready?.[id]);
 
   function onChres({ id, token, v }) {
     const cs = curCh();
@@ -681,6 +976,7 @@
     if (cs.type === "reaction" && v !== -1) v = Math.max(80, Math.min(5000, Math.round(v))); // under 80ms is a guess
     if (cs.type === "tapfrenzy") v = Math.max(0, Math.min(150, Math.round(v)));
     cs.res[id] = v;
+    (cs.at ||= {})[id] = Date.now();
     save(); render(); broadcast();
     if (!def.judge && cs.alive.every((pid) => cs.res[pid] !== undefined)) setTimeout(() => endRound(cs.token), 600);
   }
@@ -704,7 +1000,8 @@
     const sc = (id) => (cs.res[id] === undefined ? -Infinity : def.score(cs.res[id]));
     const worst = Math.min(...alive.map(sc));
     let out = alive.filter((id) => sc(id) === worst);
-    if (out.length >= alive.length) out = []; // everyone tied: replay the round
+    if (alive.every((id) => cs.res[id] === undefined)) out = []; // nobody played: replay the round
+    if (out.length > 1) out = [breakTie(out, cs)]; // exactly one out per round, so 6 players = 5 rounds
     cs.lastOut = out;
     if (out.length) cs.out.push(out);
     cs.alive = alive.filter((id) => !out.includes(id));
@@ -721,6 +1018,14 @@
       cs.stage = "roundover";
     }
     save(); render(); broadcast();
+  }
+
+  // several tied for worst: no tap at all goes first, then (Reactions) whoever jumped the gun earliest, else random
+  function breakTie(ids, cs) {
+    const silent = ids.filter((id) => cs.res[id] === undefined);
+    if (silent.length) return silent[Math.floor(Math.random() * silent.length)];
+    if (cs.type === "reaction") return [...ids].sort((a, b) => (cs.at?.[a] ?? Infinity) - (cs.at?.[b] ?? Infinity))[0];
+    return ids[Math.floor(Math.random() * ids.length)];
   }
 
   // place for each person in the host's order; "=" joins someone to the place above (a draw)
@@ -764,7 +1069,47 @@
   // =====================================================================
   let actx = null;
   const ac = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
+  // browsers only allow sound after someone clicks: unlock it on the first click or key on the TV
+  for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { try { ac().resume(); } catch { /* no audio */ } }, { passive: true });
   const Sound = {
+    // secret missions: a long police-style wail, two detuned tones so it sounds big
+    alarm() {
+      try {
+        const c = ac(); c.resume();
+        const t = c.currentTime, dur = 4.2, g = c.createGain(), lp = c.createBiquadFilter();
+        lp.type = "lowpass"; lp.frequency.value = 3200;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.3, t + 0.15);
+        g.gain.setValueAtTime(0.3, t + dur - 0.4);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        lp.connect(g).connect(c.destination);
+        for (const detune of [0, 7]) {
+          const o = c.createOscillator();
+          o.type = "square"; o.detune.value = detune * 100 / 12;
+          for (let i = 0; i < 3; i++) { // wail up and down, 1.4s each
+            o.frequency.setValueAtTime(600, t + i * 1.4);
+            o.frequency.exponentialRampToValueAtTime(1500, t + i * 1.4 + 0.7);
+            o.frequency.exponentialRampToValueAtTime(600, t + i * 1.4 + 1.4);
+          }
+          o.connect(lp); o.start(t); o.stop(t + dur);
+        }
+      } catch { /* no audio */ }
+    },
+    // mission complete: a quick rising ta-da
+    fanfare() {
+      try {
+        const c = ac(); c.resume();
+        const t = c.currentTime;
+        [523, 659, 784, 1047].forEach((f, i) => {
+          const o = c.createOscillator(), g = c.createGain(), at = t + i * 0.13, len = i === 3 ? 0.9 : 0.16;
+          o.type = "triangle"; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, at);
+          g.gain.exponentialRampToValueAtTime(0.35, at + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+          o.connect(g).connect(c.destination); o.start(at); o.stop(at + len + 0.05);
+        });
+      } catch { /* no audio */ }
+    },
     siren() {
       try {
         const c = ac(); c.resume();
@@ -956,6 +1301,7 @@
 
   function questionBody(q) {
     const si = S.si;
+    if ((q.hideOptions ?? QZ.rounds[step().r]?.hideOptions) && ["choice", "about", "poll"].includes(q.type)) return `<p class="typehint">Answer on your phone 📱</p>`;
     switch (q.type) {
       case "choice": return optGrid(q.options);
       case "about": return `<p class="typehint">${q.fixed || fixedAbout(q) ? `${esc(q.person)} answered this before the quiz. Guess what she said!` : `${esc(q.person)}: pick your honest answer. Everyone else: guess what ${esc(q.person)} picked!`}</p>${optGrid(q.options)}`;
@@ -964,11 +1310,11 @@
         const [a, b] = (S.face[si] || []).map(nameOf);
         return `<div class="faceoff"><div class="fo o0">${Q.avatar(a, "big")}${esc(a || "?")}</div><div class="vs">VS</div><div class="fo o1">${Q.avatar(b, "big")}${esc(b || "?")}</div></div><p class="typehint">Vote on your phone. Score if you side with the majority.</p>`;
       }
-      case "pin": return `<div class="mapwrap">${Q.mapSvg(q.view || "world")}</div><p class="typehint">Drop your pin on your phone</p>`;
+      case "pin": return `<p class="typehint">📍 Drop your pin on your phone</p>`; // the map only appears at the reveal
       case "vote": return `<p class="typehint">Vote on your phone 🗳️</p>`;
       case "funny": return `<p class="typehint">Type your funniest answer on your phone ✍️</p>`;
       case "whowrote": return `<p class="typehint">Type your answer on your phone. It'll be shown anonymously, then everyone guesses who wrote it 🕵️</p>`;
-      case "tension": return `<p class="typehint">🏁 It's a race: each answer can only be claimed once!<br>🎯 There are ${q.list.length} answers on the list. Aim for <b>number 10</b>.<br>#1–10 score 100–1000 · #11–${q.list.length} LOSE 200–${(q.list.length - 10) * 200} · not on the list: 0</p>`;
+      case "tension": return `<p class="typehint">🏁 It's a race: each answer can only be claimed once!<br>🎯 There are ${q.list.length} answers on the list. Aim for <b>number 10</b>.<br>#1–10 score 100–1000 · past 10: ${TENSION_OVER} · not on the list: ${TENSION_WRONG}</p>`;
       case "number": return `<p class="typehint">Type a number on your phone. Closest wins${q.unit ? ` (in ${esc(q.unit)})` : ""}</p>`;
       case "match": {
         const sh = S.shuf[si];
@@ -1014,20 +1360,24 @@
       const R = QZ.rounds[st.r];
       html = `<div class="roundcard"><p class="muted">Round ${st.r + 1} of ${QZ.rounds.length}</p>
         <h1 class="title huge-title">${esc(R.title)}</h1>
+        ${Q.safeImg(R.image) ? `<img class="roundpic" src="${esc(R.image)}" alt="">` : ""}
         ${R.subtitle ? `<p class="sub">${esc(R.subtitle)}</p>` : ""}
         <div class="actions"><button id="primary" class="btn big">Let's go</button></div></div>`;
+    } else if (S.phase === "question" && inTopic()) {
+      html = `${header()}<div class="topiccard"><p class="muted">Question ${st.i + 1}</p><h1 class="title huge-title">${esc(q.topic)}</h1></div>`;
     } else if (S.phase === "question") {
       const answered = Object.keys(S.ans[S.si] || {}).length;
       const missingAudio = !q.clip && q.audio && (Array.isArray(q.audio) ? q.audio : [q.audio]).some((a) => !Music.fileFor(a.song));
       html = `${header()}
         <div class="timer" id="timer"></div>
+        ${q.topic ? `<p class="topic">${st.i + 1}. ${esc(q.topic)}</p>` : ""}
         <h1 class="question">${esc(q.q)}</h1>
         ${missingAudio ? `<p class="warn">⚠️ Song file not loaded. Start a new game and choose the song files on the start screen.</p>` : ""}
-        ${Q.picture(q)}
+        ${q.type === "pin" ? `<div class="pinq-tv">${art(q)}</div>` : art(q)}
         ${questionBody(q)}
         <div class="actions">
           <span class="count">${answered} / ${answerers(S.si).length} answered</span>
-          ${q.audio || q.clip ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
+          ${q.audio || q.clip ? `<button id="replay" class="btn ghost">▶ Play</button>` : ""}
           <button id="primary" class="btn">${q.type === "funny" ? "Start voting" : q.type === "whowrote" ? "Start guessing" : "Reveal answer"}</button>
         </div>`;
     } else if (S.phase === "voting") {
@@ -1055,7 +1405,7 @@
           : `<p class="typehint">Who wrote this? Guess on your phone</p><p class="count center-text">${Object.keys(g).length} / ${playerCount() - 1} guessed</p>`}
         <div class="actions"><button id="primary" class="btn">${shown ? (S.gi + 1 < n ? "Next one" : "Show scores") : "Reveal who wrote it"}</button></div>`;
     } else if (S.phase === "reveal") {
-      html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${q.type === "pin" ? "" : Q.picture(q)}${revealBody(q)}${q.quote ? `<div class="bigquote small">“${esc(q.quote)}”</div>` : ""}
+      html = `${header()}<h1 class="question small">${esc(q.q)}</h1>${q.type === "pin" || q.type === "tension" ? "" : art(q)}${revealBody(q)}${bonusLine(q)}${q.quote ? `<div class="bigquote small">“${esc(q.quote)}”</div>` : ""}
         <div class="actions">${q.audio || q.clip ? `<button id="replay" class="btn ghost">🔊 Play again</button>` : ""}
         <button id="primary" class="btn">${nextLabel()}</button></div>`;
     } else if (S.phase === "challenge") {
@@ -1064,10 +1414,12 @@
       html = `${header()}<h1 class="title">Leaderboard</h1>${boardList(standings().slice(0, 12), true)}
         <div class="actions"><button id="primary" class="btn big">${step(S.si + 1) ? "Keep going" : "Final results"}</button></div>`;
     } else if (S.phase === "secret") {
-      html = `<div class="chbanner secret">🤫 TOP SECRET 🤫</div><h1 class="title huge-title">Secret mission</h1>
+      const pic = Q.safeImg(QZ.missionImage) ? `<img class="secretpic" src="${esc(QZ.missionImage)}" alt="">` : "";
+      html = `<div class="chbanner secret">🤫 TOP SECRET 🤫</div>
+        <div class="secretwrap">${pic}<div><h1 class="title huge-title">Secret mission</h1>
         <p class="sub">ONE of you has just been sent a secret mission on your phone.</p>
         <p class="sub">Complete it before the end of the quiz, without getting caught, for <b>${MISSION_PTS()} bonus points</b>.</p>
-        <p class="muted center-text">Nobody else knows who it is… keep your eyes open 👀</p>
+        <p class="muted center-text">Nobody else knows who it is… keep your eyes open 👀</p></div></div>
         <div class="actions"><button id="primary" class="btn big">On with the quiz</button></div>`;
     } else if (S.phase === "missions") {
       const rows = playerIds().map((id) => {
@@ -1088,11 +1440,28 @@
     }
 
     if (S.phase !== "final") {
-      html += `<div class="corner">${S.phase !== "lobby" ? `<button id="skip" class="link">Skip ⏭</button>` : ""}
+      html += `<div class="corner"><button id="remotebtn" class="link">📱 Host remote</button>${S.phase !== "lobby" ? `<button id="skip" class="link">Skip ⏭</button>` : ""}
         <button id="newgame" class="link">${S.phase === "lobby" ? "New room code" : "New game"}</button></div>`;
     }
 
+    if (showRemoteQr && !remoteOn()) {
+      let svg = "";
+      try { const qr = qrcode(0, "M"); qr.addData(remoteUrl()); qr.make(); svg = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true }); } catch { svg = ""; }
+      html += `<div class="remoteqr"><div class="qr">${svg}</div><p><b>Host only:</b> scan this with your phone for the host remote.</p><p class="muted small">It closes as soon as your phone connects.</p><button id="remotebtn" class="btn ghost">Close</button></div>`;
+    }
+    const pop = S.missionPop && Date.now() - S.missionPop.at < MISSION_POP_MS ? S.missionPop : null;
+    if (pop) html += `<div class="mpop"><div class="mpopin"><div class="chbanner secret">🤫 MISSION ACCOMPLISHED 🤫</div>
+      <h1>${esc(nameOf(pop.id))}</h1><p>has completed a secret mission!</p><p class="mpts">+${MISSION_PTS()} points</p></div></div>`;
+    const side = !["lobby", "final"].includes(S.phase);
+    if (side) {
+      const rows = standings().map((p) => `<li><span class="rank">${p.rank}</span><span class="pname">${esc(p.name)}</span><span class="pscore">${p.score}</span></li>`).join("");
+      html = `<aside class="sideboard"><h3>Leaderboard</h3><ol>${rows}</ol></aside>` + html;
+    }
+    document.body.classList.toggle("has-side", side);
     $app.innerHTML = html;
+    document.body.classList.toggle("remote-on", remoteOn());
+    sendHost();
+    runBots();
     const judge = document.getElementById("judgelist");
     if (judge) Q.sortable(judge, (keys) => { curCh().order = keys; save(); render(); });
     tick();
@@ -1108,14 +1477,14 @@
   function revealBody(q) {
     const si = S.si, ans = S.ans[si] || {};
     const countsBars = (opts, right, skip) => {
-      const counts = opts.map((_, i) => Object.entries(ans).filter(([id, a]) => a.a === i && !(skip && id === skip)).length);
+      const counts = opts.map((_, i) => Object.entries(ans).filter(([id, a]) => (Array.isArray(a.a) ? a.a.includes(i) : a.a === i) && !(skip && id === skip)).length);
       const max = Math.max(1, ...counts);
       return `<div class="opts n${opts.length} revealed">${opts.map((o, i) => `
         <div class="opt o${i} ${right.includes(i) ? "right" : "wrong"}"><b>${L[i]}</b>${esc(o)}${right.includes(i) ? " ✓" : ""}
         <span class="bar" style="width:${(counts[i] / max) * 100}%"></span><span class="n">${counts[i]}</span></div>`).join("")}</div>`;
     };
     switch (q.type) {
-      case "choice": return countsBars(q.options, [q.answer]);
+      case "choice": return countsBars(q.options, q.multi ? q.answer : [q.answer]);
       case "about": {
         const right = aboutAnswer(si);
         return `<p class="answer">${right === null ? `${esc(q.person)} didn't answer! 🙈` : `${esc(q.person)} said: <b>${esc(q.options[right])}</b>`}</p>${countsBars(q.options, right === null ? [] : [right], aboutTarget(si))}`;
@@ -1128,12 +1497,23 @@
       case "tension": {
         const by = {}, off = [];
         Object.entries(ans).forEach(([id, a]) => { const k = tensionRank(q, a.a); if (k) (by[k] ||= []).push(id); else off.push(`${nameOf(id)} (“${a.a[0]}”)`); });
+        // one row every TENSION_STEP ms, the whole list from #1 down, then who was wrong or too far
+        const n = q.list.length, since = Date.now() - (S.revealAt || 0);
+        const shown = Math.min(n + 1, Math.floor(since / TENSION_STEP) + 1);
+        clearTimeout(tensionTimer);
+        if (shown <= n) tensionTimer = setTimeout(() => { render(); broadcast(); }, TENSION_STEP - (since % TENSION_STEP) + 20);
         const rows = q.list.map((entry, i) => {
           const k = i + 1, who = by[k] || [], p = tensionPts(k);
-          return `<li class="${k === 10 ? "ten" : k > 10 ? "neg" : ""}"><span class="rank">${k}</span><span class="tname">${esc([].concat(entry)[0])}</span>
+          if (k > shown) return `<li class="hidden"><span class="rank">${k}</span><span class="tname">?</span><span class="twho"></span><span class="tpts"></span></li>`;
+          return `<li class="${k === 10 ? "ten" : k > 10 ? "neg" : ""} ${k === shown ? "pop" : ""}"><span class="rank">${k}</span><span class="tname">${esc([].concat(entry)[0])}</span>
             <span class="twho">${esc(who.map(nameOf).join(", "))}</span><span class="tpts">${p > 0 ? "+" : ""}${p}</span></li>`;
         }).join("");
-        return `<ol class="tlist">${rows}</ol>${off.length ? `<p class="muted small center-text">Not on the list (0): ${esc(off.join(", "))}</p>` : ""}`;
+        const bad = [
+          ...Object.keys(by).map(Number).filter((k) => k > 10).sort((x, y) => x - y).flatMap((k) => by[k].map((id) => `${nameOf(id)} (#${k}, ${TENSION_OVER})`)),
+          ...off.map((t) => `${t.replace(/\)$/, "")}, ${TENSION_WRONG})`),
+        ];
+        const tail = shown <= n ? "" : `<p class="tbad">${bad.length ? `💥 Wrong or too far: ${esc(bad.join(" · "))}` : "Nobody went wrong or too far 👏"}</p>`;
+        return `<ol class="tlist one">${rows}</ol>${tail}`;
       }
       case "text": {
         const rows = Object.entries(S.players).map(([id, p]) => {
@@ -1150,7 +1530,7 @@
         const marks = Object.entries(ans).map(([id, a]) => ({ lat: a.a[0], lon: a.a[1], kind: "pin", label: nameOf(id) }));
         marks.push({ lat: q.lat, lon: q.lon, kind: "truth", label: q.place });
         const list = Object.entries(ans).map(([id, a]) => ({ id, km: pinKm(q, a.a) })).sort((a, b) => a.km - b.km);
-        return `<div class="pinreveal">${Q.safeImg(q.image) ? Q.picture(q) : ""}<div class="mapwrap">${Q.mapSvg(q.view || "world", marks)}</div></div>
+        return `<div class="pinreveal">${Q.safeImg(q.image) ? Q.picture(q) : Q.safeImg(q.art) ? `<div class="pic"><img class="qart" src="${esc(q.art)}" alt=""></div>` : ""}<div class="mapwrap">${Q.mapSvg(q.view || "world", marks)}</div></div>
           <p class="answer">It's <b>${esc(q.place)}</b></p>
           <ol class="board small">${list.map((x, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(x.id))}</span><span class="muted">${Math.round(x.km).toLocaleString()} km</span><span class="pscore">+${pts(si, x.id)}</span></li>`).join("")}</ol>`;
       }
@@ -1185,6 +1565,14 @@
     return "";
   }
 
+  function bonusLine(q) {
+    if (!q.bonus) return "";
+    const who = playerIds().filter((id) => bonusPts(S.si, id));
+    return `<div class="bonusline">🔥 <b>+${q.bonus.points} points</b> ${esc(q.bonus.text || "bonus")}: ${who.length ? who.map((id) => `<b>${esc(nameOf(id))}</b>`).join(", ") : "nobody went for it!"}</div>`;
+  }
+
+  const art = (q) => (Q.safeImg(q.art) ? `<div class="pic"><img class="qart" src="${esc(q.art)}" alt=""></div>` : Q.picture(q));
+
   function scoreList(si) {
     const list = playerIds().map((id) => ({ id, p: pts(si, id) })).sort((a, b) => b.p - a.p);
     return `<ol class="board small">${list.map((x) => `<li><span class="pname">${esc(nameOf(x.id))}</span><span class="pscore">+${x.p}</span></li>`).join("")}</ol>`;
@@ -1195,11 +1583,17 @@
     const head = `<div class="chbanner">⚠️ PHYSICAL CHALLENGE ⚠️</div>`;
     const title = `<h1 class="title huge-title">${def.icon} ${esc(chTitle(c))}</h1>`;
     if (cs.stage === "intro") {
-      return `${head}${title}<p class="sub">${esc(chHow(c))}</p>
+      const waiting = cs.entrants.filter((id) => S.players[id] && !cs.ready?.[id]);
+      const pic = Q.safeImg(c.image) ? `<img class="chpic" src="${esc(c.image)}" alt="">` : "";
+      const ready = waiting.length
+        ? `<p class="center-text"><b>${cs.entrants.length - waiting.length}/${cs.entrants.length} ready.</b> Waiting for: ${waiting.map((id) => `<span class="chip wait">${esc(nameOf(id))}</span>`).join(" ")}</p>`
+        : `<p class="ok center-text"><b>Everyone's ready ✓</b></p>`;
+      return `${head}${title}${pic}<p class="sub">${esc(chHow(c))}</p>
         ${def.judge ? `<p class="muted center-text">${c.time ? `${c.time} seconds. ` : ""}You'll put everyone in order at the end.</p>` : ""}
         ${def.needs === "mic" ? `<p class="warn">Everyone: tap “Turn on microphone” on your phone now</p>` : ""}
         ${def.needs === "motion" ? `<p class="warn">iPhone users: tap “Turn on motion” on your phone now</p>` : ""}
-        <div class="actions"><button id="primary" class="btn big">${def.judge ? "GO!" : "Start round 1"}</button></div>`;
+        ${ready}
+        <div class="actions"><button id="primary" class="btn big" ${waiting.length ? "disabled" : ""}>${def.judge ? "GO!" : "Start round 1"}</button></div>`;
     }
     const rows = (ids, showOut) => ids.map((id) => {
       const out = showOut && cs.lastOut?.includes(id);
@@ -1209,9 +1603,10 @@
     if (cs.stage === "run") {
       if (def.judge) {
         const order = Object.keys(cs.res).sort((a, b) => cs.res[a] - cs.res[b]);
+        const list = c.race ? `<ol class="board small">${order.map((id, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(id))}</span><span class="pscore">got one!</span></li>`).join("") || `<li class="muted">Nobody yet… GO GO GO!</li>`}</ol>` : "";
         return `${head}<h1 class="title">${def.icon} ${esc(chTitle(c))}</h1><p class="go small-go">${esc(c.task || "GO!")}</p>
           ${c.time ? `<div class="timer" id="tasktimer"></div>` : ""}
-          ${c.race ? `<ol class="board small">${order.map((id, i) => `<li><span class="rank">${i + 1}</span><span class="pname">${esc(nameOf(id))}</span><span class="pscore">done</span></li>`).join("")}</ol>` : ""}
+          ${Q.safeImg(c.image) ? `<div class="taskwrap"><img class="chpic" src="${esc(c.image)}" alt=""><div>${list}</div></div>` : list}
           <div class="actions"><button id="primary" class="btn big">Time to judge ⚖️</button></div>`;
       }
       const done = cs.alive.filter((id) => cs.res[id] !== undefined).length;
@@ -1222,7 +1617,7 @@
     }
     if (cs.stage === "judge") {
       return `${head}<h1 class="title">${def.icon} ${esc(chTitle(c))}: your verdict</h1>
-        <p class="sub">Drag everyone into order. Best at the top. Tap <b>=</b> for a draw with the person above.</p>
+        <p class="sub">${remoteOn() ? "The host is putting everyone in order…" : "Drag everyone into order. Best at the top. Tap <b>=</b> for a draw with the person above."}</p>
         <ol class="judgelist" id="judgelist">${(() => { const pl = judgedPlaces(cs); return cs.order.map((id, i) => `<li data-k="${esc(id)}"><span class="place">${pl[id]}</span><span class="grip">⠿</span><span class="pname">${esc(nameOf(id))}</span>${cs.res[id] !== undefined ? `<span class="muted">${c.race ? "pressed" : "done"} ${Q.ord(cs.res[id])}</span>` : ""}${i > 0 ? `<button class="tie ${cs.ties?.[id] ? "on" : ""}" data-tie="${esc(id)}" title="Draw with the person above">=</button>` : ""}</li>`).join(""); })()}</ol>
         <div class="actions"><button id="primary" class="btn big">Lock in ranking</button></div>`;
     }
@@ -1262,7 +1657,7 @@
     if (S.phase === "question") {
       const left = Math.max(0, S.endsAt - Date.now());
       showTimer(document.getElementById("timer"), left);
-      if (left <= 0) endQuestion();
+      if (left <= 0 && !hostReveals(curQ())) endQuestion();
     } else if (S.phase === "voting") {
       const left = Math.max(0, S.voteEndsAt - Date.now());
       showTimer(document.getElementById("timer"), left);
@@ -1307,12 +1702,18 @@
       case "board": return leaveBoard();
       case "challenge": {
         const cs = curCh();
+        if (cs.stage === "intro" && !chAllReady(cs)) return; // waiting for everyone to tap Ready
         if (cs.stage === "intro" || cs.stage === "roundover") return runRound();
         if (cs.stage === "run") return endRound(cs.token);
         if (cs.stage === "judge") return lockRanking();
         if (cs.stage === "done") return afterStep();
       }
     }
+  }
+
+  function skip() {
+    if (S.phase === "challenge") { const cs = curCh(); cs.stage = "done"; cs.points = {}; cs.ranking = []; return afterStep(); }
+    return advance();
   }
 
   let confirmNew = 0;
@@ -1324,11 +1725,9 @@
     if (t.dataset.mission) { S.missionOk[t.dataset.mission] = !S.missionOk[t.dataset.mission]; save(); render(); return broadcast(); }
     if (t.dataset.tie) { const cs = curCh(); const ties = (cs.ties ||= {}); ties[t.dataset.tie] = !ties[t.dataset.tie]; save(); return render(); }
     if (t.id === "primary") return primary();
-    if (t.id === "replay") return Music.replay();
-    if (t.id === "skip") {
-      if (S.phase === "challenge") { const cs = curCh(); cs.stage = "done"; cs.points = {}; cs.ranking = []; return afterStep(); }
-      return advance();
-    }
+    if (t.id === "replay") return playCur();
+    if (t.id === "skip") return skip();
+    if (t.id === "remotebtn") { showRemoteQr = !showRemoteQr; return render(); }
     if (t.id === "musicclear") { Music.clear().then(render); return; }
     if (t.id === "newgame") {
       if (S.phase === "lobby" && !playerCount()) return newGame();
