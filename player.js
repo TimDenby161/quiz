@@ -357,7 +357,7 @@
     const myrank = document.getElementById("myrank");
     if (myrank) myrank.textContent = Q.ord(m.rank);
     const top = document.getElementById("top");
-    if (top) top.innerHTML = st.players.slice(0, 5).map((p) =>
+    if (top) top.innerHTML = st.players.slice(0, 8).map((p) =>
       `<li class="${p.id === myId ? "me" : ""}"><span class="rank">${p.rank}</span><span class="pname">${esc(p.name)}</span><span class="pscore">${p.score}</span></li>`).join("");
     const cl = document.getElementById("claimed");
     if (cl) cl.textContent = `${st.claimed || 0} answer${st.claimed === 1 ? "" : "s"} claimed so far`;
