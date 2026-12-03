@@ -202,7 +202,7 @@ window.QUIZ = {
           parts: [["Fairytale of New York", "Fairytale"], ["The Pogues", "Pogues", "Kirsty MacColl", "Shane MacGowan", "The Pogues and Kirsty MacColl"]],
         },
         {
-          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q4", art: "images/music/q4.jpg",
+          type: "text", q: "🐿️ DJ ASHLEIGH (chipmunk). Name the song and the artist.", clip: "clips/r2q4", art: "images/music/q4.jpg",
           audio: { song: "driving home for christmas", effect: "chipmunk", rate: 2.3, start: 35, length: 27.6 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Driving Home for Christmas", "Driving Home"], ["Chris Rea"]],
@@ -232,7 +232,7 @@ window.QUIZ = {
           parts: [["Step Into Christmas"], ["Elton John", "Elton"], ["I Wish It Could Be Christmas Everyday", "I Wish It Could Be Christmas"], ["Wizzard", "Wizard", "Roy Wood"]],
         },
         {
-          type: "text", q: "🐿️ CHIPMUNK. Name the song and the artist.", clip: "clips/r2q9", art: "images/music/q9.jpg",
+          type: "text", q: "🐿️ DJ ASHLEIGH (chipmunk). Name the song and the artist.", clip: "clips/r2q9", art: "images/music/q9.jpg",
           audio: { song: "stay another day", effect: "chipmunk", start: 50, length: 21 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Stay Another Day"], ["East 17", "East Seventeen"]],
