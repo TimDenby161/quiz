@@ -552,6 +552,7 @@
   function hostState() {
     const st = step(), q = curQ(), si = S.si, btn = document.getElementById("primary");
     const h = {
+      soundOff: !soundOn(),
       room: S.room, phase: S.phase, btn: btn ? btn.textContent.trim() : "", btnOff: !btn || btn.disabled,
       canBack: S.phase !== "lobby" && !!S.steps && S.si > 0, replay: !!(q && (q.audio || q.clip) && ["question", "reveal"].includes(S.phase)),
       players: playerIds().map(nameOf), next: S.phase === "lobby" ? stepLabel(buildSteps()[0]) : stepLabel(step(si + 1)),
@@ -1090,7 +1091,25 @@
   let actx = null;
   const ac = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
   // browsers only allow sound after someone clicks: unlock it on the first click or key on the TV
-  for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { try { ac().resume(); } catch { /* no audio */ } }, { passive: true });
+  for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { try { ac().resume().then(soundCheck); } catch { /* no audio */ } }, { passive: true });
+  // With the remote, nobody may ever click the laptop, so the sound stays locked. Show a big button
+  // on the TV (and a warning on the remote) until someone clicks the laptop once.
+  const soundOn = () => { try { return ac().state === "running"; } catch { return true; } };
+  let soundWas = null;
+  function soundCheck() {
+    const on = soundOn();
+    let b = document.getElementById("soundgate");
+    if (!on && !b) {
+      b = document.createElement("button");
+      b.id = "soundgate"; b.type = "button";
+      b.innerHTML = "🔇 Sound is off<br><b>Click here to turn it on</b>";
+      document.body.appendChild(b);
+    }
+    if (on && b) b.remove();
+    if (on !== soundWas) { soundWas = on; try { sendHost(); } catch { /* not ready yet */ } }
+  }
+  setTimeout(soundCheck, 500);
+  setInterval(soundCheck, 1500);
   const Sound = {
     // secret missions: a long police-style wail, two detuned tones so it sounds big
     alarm() {

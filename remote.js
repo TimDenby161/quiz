@@ -92,7 +92,8 @@
   function render() {
     if (!h) { $app.innerHTML = `<div class="center"><div class="spinner"></div><p>Connecting to the TV (room ${esc(room)})…</p><p class="muted small">Keep host.html open on the laptop.</p></div>`; return; }
     checkClaims();
-    const alertHtml = alerts.length ? `<div class="ralert">🔔 <b>${alerts.map(esc).join(", ")}</b> ${alerts.length > 1 ? "say they've" : "says they've"} done their secret mission! Tap their name below if they really did.</div>` : "";
+    const soundHtml = h.soundOff ? `<div class="ralert soundoff">🔇 <b>The TV's sound is off.</b> Click anywhere on the laptop screen once to turn it on (browsers need a click before they'll play sound).</div>` : "";
+    const alertHtml = soundHtml + (alerts.length ? `<div class="ralert">🔔 <b>${alerts.map(esc).join(", ")}</b> ${alerts.length > 1 ? "say they've" : "says they've"} done their secret mission! Tap their name below if they really did.</div>` : "");
     const html = `${alertHtml}<div class="rtop"><span>📱 Host remote · Room ${esc(h.room)}</span><span>${h.players.length} playing</span></div>
       <div class="rbody ${h.missions?.length ? "withm" : ""}">${showMissions && h.phase !== "secret" ? missionList() : ""}${body()}${h.phase !== "round" && h.note ? `<p class="rnote">${esc(h.note)}</p>` : ""}
       ${h.phase !== "round" ? `<p class="rnext"><span>Up next</span>${esc(h.next || "")}</p>` : ""}</div>
