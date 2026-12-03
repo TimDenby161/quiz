@@ -184,19 +184,19 @@ window.QUIZ = {
       time: 120,
       questions: [
         {
-          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q1", art: "images/music/q1.jpg",
+          type: "text", q: "🔄 DJ HANNAH (backwards). Name the song and the artist.", clip: "clips/r2q1", art: "images/music/q1.jpg",
           audio: { song: "last christmas", effect: "reverse", start: 45, length: 12 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Last Christmas"], ["Wham!", "Wham", "George Michael"]],
         },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q2", art: "images/music/q2.jpg",
+          type: "text", q: "🎶🎶 DJ KATE & DJ CHARLOTTE (two at once). Name both songs and both artists.", clip: "clips/r2q2", art: "images/music/q2.jpg",
           audio: [{ song: "war is over", start: 50, length: 15 }, { song: "merry xmas everybody", start: 50, length: 15 }],
           labels: ["Song 1", "Artist 1", "Song 2", "Artist 2"], each: 250,
           parts: [["Happy Xmas (War Is Over)", "War Is Over", "Happy Xmas", "Happy Xmas War Is Over", "So This Is Christmas"], ["John Lennon", "Lennon", "John and Yoko", "John Lennon and Yoko Ono", "Plastic Ono Band"], ["Merry Xmas Everybody", "Merry Christmas Everybody", "Merry Christmas Everyone", "Merry Xmas Everyone"], ["Slade", "Noddy Holder"]],
         },
         {
-          type: "text", q: "🌊🔄 UNDERWATER AND BACKWARDS. Name the song and the artist.", clip: "clips/r2q3", art: "images/music/q3.jpg",
+          type: "text", q: "🌊🔄 DJ JAMIE & DJ HANNAH (underwater and backwards). Name the song and the artist.", clip: "clips/r2q3", art: "images/music/q3.jpg",
           audio: { song: "fairytale of new york", effect: ["underwater", "reverse"], start: 60, length: 14 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Fairytale of New York", "Fairytale"], ["The Pogues", "Pogues", "Kirsty MacColl", "Shane MacGowan", "The Pogues and Kirsty MacColl"]],
@@ -208,25 +208,25 @@ window.QUIZ = {
           parts: [["Driving Home for Christmas", "Driving Home"], ["Chris Rea"]],
         },
         {
-          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q5", art: "images/music/q5.jpg",
+          type: "text", q: "🐌 DJ OLLIE (slooooow). Name the song and the artist.", clip: "clips/r2q5", art: "images/music/q5.jpg",
           audio: { song: "mary's boy child", effect: "slow", start: 60, length: 10 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Mary's Boy Child", "Mary's Boy Child Oh My Lord", "Oh My Lord"], ["Boney M", "Boney", "Harry Belafonte"]],
         },
         {
-          type: "text", q: "🐌 SLOOOOW. Name the song and the artist.", clip: "clips/r2q6", art: "images/music/q6.jpg",
+          type: "text", q: "🐌 DJ OLLIE (slooooow). Name the song and the artist.", clip: "clips/r2q6", art: "images/music/q6.jpg",
           audio: { song: "spaceman came", effect: "slow", start: 40, length: 10 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["A Spaceman Came Travelling", "Spaceman Came Travelling", "Spaceman"], ["Chris de Burgh"]],
         },
         {
-          type: "text", q: "🔄 BACKWARDS. Name the song and the artist.", clip: "clips/r2q7", art: "images/music/q7.jpg",
+          type: "text", q: "🔄 DJ HANNAH (backwards). Name the song and the artist.", clip: "clips/r2q7", art: "images/music/q7.jpg",
           audio: { song: "do they know it's christmas", effect: "reverse", start: 60, length: 12 },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Do They Know It's Christmas", "Do They Know It's Christmas Time", "Feed the World"], ["Band Aid", "Band Aid 1984", "Bob Geldof"]],
         },
         {
-          type: "text", q: "🎶🎶 TWO AT ONCE. Name both songs and both artists.", clip: "clips/r2q8", art: "images/music/q8.jpg",
+          type: "text", q: "🎶🎶 DJ KATE & DJ CHARLOTTE (two at once). Name both songs and both artists.", clip: "clips/r2q8", art: "images/music/q8.jpg",
           audio: [{ song: "step into christmas", start: 30, length: 15 }, { song: "i wish it could be christmas every", start: 40, length: 15 }],
           labels: ["Song 1", "Artist 1", "Song 2", "Artist 2"], each: 250,
           parts: [["Step Into Christmas"], ["Elton John", "Elton"], ["I Wish It Could Be Christmas Everyday", "I Wish It Could Be Christmas"], ["Wizzard", "Wizard", "Roy Wood"]],
