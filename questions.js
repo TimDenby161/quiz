@@ -238,7 +238,7 @@ window.QUIZ = {
           parts: [["Stay Another Day"], ["East 17", "East Seventeen"]],
         },
         {
-          type: "text", q: "⚡ FIRST SECOND ONLY. Name the song and the artist.", clip: "clips/r2q10", art: "images/music/q10.jpg",
+          type: "text", q: "⚡ DJ TIM (first second only). Name the song and the artist.", clip: "clips/r2q10", art: "images/music/q10.jpg",
           audio: { song: "wonderful christmastime", effect: "intro" },
           labels: ["Song", "Artist"], each: 250,
           parts: [["Wonderful Christmastime", "Wonderful Christmas"], ["Paul McCartney", "McCartney", "Paul McCartney and Wings", "Wings"]],
