@@ -4,7 +4,14 @@
   const $app = document.getElementById("app");
   const $conn = document.getElementById("conn");
   const L = Q.LETTERS, esc = Q.esc;
-  const quizHash = String(JSON.stringify(QZ).length);
+  // The game's "shape": which questions and challenges there are, in order. Saved answers and the
+  // running order point at these by position, so only a change to the shape has to restart a game.
+  // Edits to wording, answers, pictures or songs keep the game (and everyone's points) going.
+  const sizeOf = (q) => (q.pairs || q.options || q.items || q.list || []).length;
+  const quizHash = JSON.stringify([
+    (QZ.rounds || []).map((r) => (r.questions || []).map((q) => `${q.type}:${sizeOf(q)}`)),
+    (QZ.challenges || []).map((c) => c.type),
+  ]);
 
   // =====================================================================
   //  Physical challenges
@@ -65,7 +72,7 @@
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !S.room) S = fresh();
-  if (S.v !== quizHash) S = fresh(S.room, S.phase === "lobby" ? S.players : {}); // questions changed
+  if (S.v !== quizHash) S = fresh(S.room, S.phase === "lobby" ? S.players : {}); // questions added/removed/moved
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
   save();
 
