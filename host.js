@@ -136,6 +136,8 @@
   //  Helpers
   // =====================================================================
   const step = (si = S.si) => S.steps?.[si];
+  // the first round's title card has a Test sound button (TV and remote)
+  const isFirstRound = () => !!S.steps && step()?.k === "round" && S.steps.find((x) => x.k === "round")?.r === step().r;
   const qOf = (st) => (st && st.k === "q" ? QZ.rounds[st.r]?.questions[st.i] : null);
   const chOf = (st) => (st && st.k === "ch" ? QZ.challenges[st.c] : null);
   const curQ = () => qOf(step());
@@ -524,6 +526,7 @@
     const fresh = !remoteOn();
     remoteSeen = Date.now();
     if (fresh) showRemoteQr = false;
+    if (a === "soundtest") return Sound.fanfare();
     if (a === "primary") { const b = document.getElementById("primary"); if (b && !b.disabled) return primary(); }
     else if (a === "skip" && S.phase !== "lobby" && S.phase !== "final") return skip();
     else if (a === "replay") playCur();
@@ -559,7 +562,7 @@
   function hostState() {
     const st = step(), q = curQ(), si = S.si, btn = document.getElementById("primary");
     const h = {
-      soundOff: !soundOn(),
+      soundOff: !soundOn(), soundTest: S.phase === "round" && isFirstRound(),
       room: S.room, phase: S.phase, btn: btn ? btn.textContent.trim() : "", btnOff: !btn || btn.disabled,
       canBack: S.phase !== "lobby" && !!S.steps && S.si > 0, replay: !!(q && (q.audio || q.clip) && ["question", "reveal"].includes(S.phase)),
       players: playerIds().map(nameOf), next: S.phase === "lobby" ? stepLabel(buildSteps()[0]) : stepLabel(step(si + 1)),
@@ -1419,7 +1422,7 @@
         <h1 class="title huge-title">${esc(R.title)}</h1>
         ${Q.safeImg(R.image) ? `<img class="roundpic" src="${esc(R.image)}" alt="">` : ""}
         ${R.subtitle ? `<p class="sub">${esc(R.subtitle)}</p>` : ""}
-        <div class="actions"><button id="primary" class="btn big">Let's go</button></div></div>`;
+        <div class="actions">${isFirstRound() ? `<button id="soundtest" class="btn ghost">🔊 Test sound</button>` : ""}<button id="primary" class="btn big">Let's go</button></div></div>`;
     } else if (S.phase === "question" && inTopic()) {
       html = `${header()}<div class="topiccard"><p class="muted">Question ${st.i + 1}</p><h1 class="title huge-title">${esc(q.topic)}</h1></div>`;
     } else if (S.phase === "question") {
@@ -1786,6 +1789,7 @@
     if (t.dataset.tie) { const cs = curCh(); const ties = (cs.ties ||= {}); ties[t.dataset.tie] = !ties[t.dataset.tie]; save(); return render(); }
     if (t.id === "primary") return primary();
     if (t.id === "replay") return playCur();
+    if (t.id === "soundtest") return Sound.fanfare();
     if (t.dataset.song !== undefined) return playSong(Number(t.dataset.song));
     if (t.id === "skip") return skip();
     if (t.id === "remotebtn") { showRemoteQr = !showRemoteQr; return render(); }

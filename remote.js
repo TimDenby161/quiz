@@ -46,7 +46,8 @@
       case "round":
         return `<div class="center"><p class="muted">Round ${h.round.n} of ${h.round.of}</p><h1 class="title">${esc(h.round.title)}</h1>
           ${Q.safeImg(h.round.image) ? `<img class="roundpic" src="${esc(h.round.image)}" alt="">` : ""}
-          <p>${esc(h.round.subtitle)}</p></div>`;
+          <p>${esc(h.round.subtitle)}</p>
+          ${h.soundTest ? `<button id="soundtest" class="btn ghost">🔊 Test sound</button><p class="muted small">Plays a ta-da on the laptop. Nothing? Click the laptop screen once, then try again.</p>` : ""}</div>`;
       case "question": case "voting": case "guess": case "reveal": {
         const progress = h.phase === "reveal" && h.scores
           ? `<h3>This question</h3><ol class="rscores">${h.scores.map((s) => `<li><span>${esc(s.n)}</span><b>${s.p > 0 ? "+" : ""}${s.p}</b></li>`).join("")}</ol>`
@@ -113,6 +114,7 @@
     if (!b || b.disabled) return;
     if (b.id === "primary") send("primary");
     if (b.id === "replay") send("replay");
+    if (b.id === "soundtest") send("soundtest");
     if (b.id === "back") send("back");
     if (b.id === "mtoggle") { showMissions = !showMissions; return render(); }
     if (b.dataset.m) send("mission:" + b.dataset.m);
