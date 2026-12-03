@@ -317,6 +317,12 @@ main, .conn, .corner { position: relative; z-index: 1; }
 .faceoff.phone .fo { width: 100%; max-width: none; padding: 30px 12px; font-size: 1.5em; }
 
 .matchgrid { display: grid; grid-template-columns: 1fr 1.3fr; gap: 10px; margin: 10px 0 16px; }
+.matchlist.host { max-width: 900px; margin: 14px auto; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.matchlist.host .mcell { justify-content: center; text-align: center; font-size: 1.5em; min-height: 76px; }
+.songbtn { border: 0; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.matchlist.host .songbtn { background: var(--card); }
+.matchlist.host .songbtn.on { background: var(--accent); color: #10231d; }
+.matchlist.host.songs .mcell { min-height: 64px; font-size: 1.35em; }
 .matchgrid.host { max-width: 760px; margin: 14px auto; grid-template-columns: 1fr 1fr; }
 .mcol { display: flex; flex-direction: column; gap: 8px; }
 .mcell {
@@ -366,6 +372,13 @@ main, .conn, .corner { position: relative; z-index: 1; }
 .matchgrid .mcell.left { min-height: 58px; }
 .matchgrid:has(.faceonly) .mcell { min-height: 100px; }
 .mrow .face { width: 54px; height: 54px; }
+/* phone match: both columns share one fixed row height (set by fitMatch) so they line up and fit on screen */
+.matchgrid.fit { --rh: 58px; grid-template-columns: 1.15fr 1fr; gap: 8px; margin: 6px 0 10px; }
+.matchgrid.fit .mcol { gap: 6px; }
+.matchgrid.fit .mcell { height: var(--rh); min-height: 0; padding: 0 10px; gap: 8px; font-size: 0.95em; line-height: 1.1; overflow: visible; }
+.matchgrid.fit .mcell.faceonly { min-height: 0; }
+.matchgrid.fit .face, .matchgrid.fit .mcell.faceonly .face { width: calc(var(--rh) - 10px); height: calc(var(--rh) - 10px); margin-top: 0; }
+.matchgrid.fit .facehat, .matchgrid.fit .mcell.faceonly .facehat { top: -9px; width: 62%; }
 
 /* people's photos (QUIZ.photos) */
 .avatar { display: block; object-fit: cover; aspect-ratio: 4 / 5; border-radius: 16px; border: 3px solid rgba(255, 255, 255, 0.85); background: #0003; }
@@ -537,3 +550,10 @@ body.has-side main { max-width: none; margin: 0 24px 0 290px; }
 .hostqr .qr.small { width: 170px; height: 170px; margin: 0 auto; }
 .hostqr p { margin: 6px 0 0; }
 .hostqr.done { align-self: center; }
+
+/* remote: the songs of a song match */
+.rsongs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 14px; }
+.rsong { border: 0; border-radius: 12px; padding: 14px 10px; background: var(--card); font-weight: 700; text-align: left; }
+.rsong.on { background: var(--accent); color: #10231d; }
+.rsong small, .songbtn .songtitle { display: block; font-weight: 500; font-size: 0.75em; opacity: 0.75; margin-top: 2px; }
+.mrow .songbtn { flex-direction: column; align-items: flex-start; justify-content: center; }

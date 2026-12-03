@@ -279,9 +279,8 @@
       case "match": {
         const keys = dragDraft?.si === st.si ? dragDraft.keys : q.right.map((r) => String(r.k));
         const byK = Object.fromEntries(q.right.map((r) => [String(r.k), r]));
-        return `<p class="muted center-text">Drag the ${q.faces ? "faces" : "names"} to line them up with the right sport</p>
-          <div class="matchgrid"><div class="mcol">${q.left.map((l) => `<div class="mcell left">${esc(l.label)}</div>`).join("")}</div>
-          <div class="mcol" id="draglist">${keys.map((k) => `<div class="mcell right drag ${q.faces ? "faceonly" : ""}" data-k="${esc(k)}">${Q.face(byK[k].image)}<span>${esc(byK[k].label)}</span><span class="grip">⠿</span></div>`).join("")}</div></div>
+        return `<div class="matchgrid fit" data-n="${q.left.length}"><div class="mcol">${q.left.map((l) => `<div class="mcell left ${q.faces ? "faceonly" : ""}">${Q.face(l.image)}<span>${esc(l.label)}</span></div>`).join("")}</div>
+          <div class="mcol" id="draglist">${keys.map((k) => `<div class="mcell right drag" data-k="${esc(k)}"><span>${esc(byK[k].label)}</span><span class="grip">⠿</span></div>`).join("")}</div></div>
           <button class="btn big full" id="draglock">Lock in</button>`;
       }
       case "order": {
@@ -299,7 +298,19 @@
     const list = document.getElementById("draglist");
     if (!list) return;
     Q.sortable(list, (keys) => { dragDraft = { si: st.si, keys }; });
+    fitMatch();
   }
+
+  // shrink the match rows so the whole list and the Lock in button fit on one screen
+  function fitMatch() {
+    const g = document.querySelector(".matchgrid.fit"), btn = document.getElementById("draglock");
+    if (!g || !btn) return;
+    const n = Number(g.dataset.n) || 1, max = 58, min = 38;
+    g.style.setProperty("--rh", max + "px");
+    const over = btn.getBoundingClientRect().bottom + window.scrollY + 10 - window.innerHeight;
+    if (over > 0) g.style.setProperty("--rh", Math.max(min, Math.floor(max - over / n)) + "px");
+  }
+  window.addEventListener("resize", fitMatch);
 
   function revealView(q, m) {
     const r = st.reveal, mine = r.results[myId] || {};

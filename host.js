@@ -223,6 +223,22 @@
   let tensionTimer = null;
   // Tension waits for the host to press Reveal (when everyone's in or time's up)
   function hostReveals(q) { return q?.type === "tension"; }
+  // a match where each pair has a song: ["Tim", "Song 1", "images/tim.jpg", { song: "file name part", start: 40, length: 25 }]
+  const pairAudio = (p) => (p[3] && typeof p[3] === "object" ? p[3] : null);
+  const songMatch = (q) => q?.type === "match" && q.pairs.some(pairAudio);
+  let nowSong = null, songTok = 0; // which song of a song match is playing (just for the highlight)
+  // play (or stop, if it's already playing) one song of a song match: from the TV or the remote
+  function playSong(k) {
+    const a = pairAudio(curQ()?.pairs?.[k] || []);
+    if (!a || !["question", "reveal"].includes(S.phase)) return;
+    if (nowSong === k) { Music.stop(); nowSong = null; } else {
+      if (a.clip) Music.playUrl(`${a.clip}.mp3`); else Music.play(a, true);
+      nowSong = k;
+      const mine = ++songTok; // clear the highlight when the song finishes
+      setTimeout(() => { if (songTok === mine && nowSong === k) { nowSong = null; render(); sendHost(); } }, Math.max(a.length ?? 12, 12) * 1000 + 300);
+    }
+    render(); sendHost();
+  }
   const TOPIC_MS = 2000;
   function inTopic() { return S.phase === "question" && Date.now() < (S.topicUntil || 0); }
 
@@ -393,9 +409,10 @@
           cands: q.type === "vote" ? candIds().map(cand) : q.type === "faceoff" ? (S.face[si] || []).map(cand) : null,
         };
         if (q.type === "match") {
-          s.q.left = S.shuf[si].left.map((k) => ({ k, label: q.pairs[k][1] }));
+          // the phone: people (with faces) fixed on the left, the artists / songs dragged on the right
+          s.q.left = S.shuf[si].left.map((k) => ({ k, label: q.faces && S.phase !== "reveal" ? "" : pairName(q.pairs[k]), image: q.pairs[k][2] || null }));
           s.q.faces = !!q.faces; // names hidden until the reveal
-          s.q.right = S.shuf[si].right.map((k) => ({ k, label: q.faces && S.phase !== "reveal" ? "" : pairName(q.pairs[k]), image: q.pairs[k][2] || null }));
+          s.q.right = S.shuf[si].right.map((k) => ({ k, label: q.pairs[k][1] }));
         }
         if (q.type === "order") {
           s.q.items = S.shuf[si].items.map((k) => ({ k, label: q.items[k] }));
@@ -459,7 +476,7 @@
       const v = funnyVotes(si);
       r.entries = Object.keys(ans).map((id) => ({ id, text: ans[id].a, votes: v[id] || 0 })).sort((a, b) => b.votes - a.votes);
     }
-    if (q.type === "match") r.answerText = q.pairs.map((p) => `${pairName(p)} → ${p[1]}`).join(" · ");
+    if (q.type === "match") r.answerText = q.pairs.map((p) => `${pairName(p)} → ${p[1]}${pairAudio(p)?.title ? ` (${pairAudio(p).title})` : ""}`).join(" · ");
     if (q.type === "order") r.answerText = q.items.join(" → ");
     if (isAbout(q)) {
       const t = aboutAnswer(si);
@@ -503,6 +520,7 @@
     if (a === "primary") { const b = document.getElementById("primary"); if (b && !b.disabled) return primary(); }
     else if (a === "skip" && S.phase !== "lobby" && S.phase !== "final") return skip();
     else if (a === "replay") playCur();
+    else if (/^song:\d+$/.test(String(a))) return playSong(Number(String(a).slice(5)));
     else if (/^(up|down|tie):/.test(String(a)) && S.phase === "challenge" && curCh()?.stage === "judge") {
       const cs = curCh(), k = a.indexOf(":"), cmd = a.slice(0, k), id = a.slice(k + 1), i = cs.order.indexOf(id);
       if (i < 0) return;
@@ -551,6 +569,7 @@
       if (q.type === "funny") h.answer = "Funniest answer wins: everyone votes";
       if (q.type === "whowrote") h.answer = "Everyone guesses who wrote each answer";
       if (q.type === "tension") h.list = q.list.map((x) => [].concat(x)[0]);
+      if (songMatch(q) && S.shuf[si]) h.songs = q.pairs.map((_, k) => k).map((k) => ({ k, t: q.pairs[k][1], title: pairAudio(q.pairs[k])?.title || "", on: nowSong === k }));
       if (q.quote) h.quote = q.quote;
       if (q.type === "pin") { // how far each pin was, closest first
         const got = S.ans[si] || {};
@@ -757,7 +776,7 @@
     const t = Math.max(0, Math.min(1, (S.endsAt - Date.now()) / (qTime(step()) * 1000)));
     bucket[id] = { a, t };
     save(); render(); broadcast();
-    if (!hostReveals(q) && answerers(si).every((pid) => bucket[pid])) {
+    if (!hostReveals(q) && !songMatch(q) && answerers(si).every((pid) => bucket[pid])) {
       setTimeout(() => { if (S.phase === "question" && S.si === si) endQuestion(); }, 1200);
     }
   }
@@ -837,7 +856,8 @@
       if (S.ovp) delete S.ovp[si];
       if (q.type === "match") {
         const idx = q.pairs.map((_, i) => i);
-        S.shuf[si] = { left: shuffle([...idx]), right: shuffle([...idx]) };
+        S.shuf[si] = { left: shuffle([...idx]), right: songMatch(q) ? [...idx] : shuffle([...idx]) }; // left: people, right: artists/songs (songs start in order)
+        nowSong = null;
       }
       if (q.type === "order") S.shuf[si] = { items: shuffle(q.items.map((_, i) => i)) };
       if (q.type === "faceoff") S.face[si] = pickFaceoff(si);
@@ -1185,6 +1205,7 @@
     function needed() {
       const songs = [];
       QZ.rounds.forEach((r) => r.questions.forEach((q) => {
+        if (q.type === "match") q.pairs.forEach((p) => { if (pairAudio(p) && !pairAudio(p).clip) songs.push(pairAudio(p).song); });
         if (!q.audio || q.clip) return;
         (Array.isArray(q.audio) ? q.audio : [q.audio]).forEach((a) => songs.push(a.song));
       }));
@@ -1325,9 +1346,11 @@
       case "number": return `<p class="typehint">Type a number on your phone. Closest wins${q.unit ? ` (in ${esc(q.unit)})` : ""}</p>`;
       case "match": {
         const sh = S.shuf[si];
-        return `<div class="matchgrid host"><div class="mcol">${sh.left.map((k) => `<div class="mcell left">${esc(q.pairs[k][1])}</div>`).join("")}</div>
-          <div class="mcol">${sh.right.map((k) => `<div class="mcell right ${q.faces ? "faceonly" : ""}">${Q.face(q.pairs[k][2])}${q.faces ? "" : `<span>${esc(pairName(q.pairs[k]))}</span>`}</div>`).join("")}</div></div>
-          <p class="typehint">Drag the ${q.faces ? "faces" : "names"} on your phone to line them up</p>`;
+        // the TV lists only the left-hand side (e.g. the artists); the people to drag are on the phones
+        if (songMatch(q)) return `<div class="matchlist host songs">${q.pairs.map((_, k) => k).map((k) => `<button class="mcell songbtn ${nowSong === k ? "on" : ""}" data-song="${k}">${nowSong === k ? "🔊" : "▶"} ${esc(q.pairs[k][1])}</button>`).join("")}</div>
+          <p class="typehint">On your phone, drag each song next to whose it is</p>`;
+        return `<div class="matchlist host">${sh.right.map((k) => `<div class="mcell">${esc(q.pairs[k][1])}</div>`).join("")}</div>
+          <p class="typehint">On your phone, drag them next to the right person</p>`;
       }
       case "order": return `<div class="orderlist host">${S.shuf[si].items.map((k) => `<div class="mcell">${esc(q.items[k])}</div>`).join("")}</div>
           <p class="typehint">Drag them into order on your phone: <b>${esc(q.top || "Top")}</b> at the top, <b>${esc(q.bottom || "Bottom")}</b> at the bottom</p>`;
@@ -1375,7 +1398,8 @@
       html = `${header()}<div class="topiccard"><p class="muted">Question ${st.i + 1}</p><h1 class="title huge-title">${esc(q.topic)}</h1></div>`;
     } else if (S.phase === "question") {
       const answered = Object.keys(S.ans[S.si] || {}).length;
-      const missingAudio = !q.clip && q.audio && (Array.isArray(q.audio) ? q.audio : [q.audio]).some((a) => !Music.fileFor(a.song));
+      const missingAudio = (!q.clip && q.audio && (Array.isArray(q.audio) ? q.audio : [q.audio]).some((a) => !Music.fileFor(a.song)))
+        || (songMatch(q) && q.pairs.some((p) => pairAudio(p) && !pairAudio(p).clip && !Music.fileFor(pairAudio(p).song)));
       html = `${header()}
         <div class="timer" id="timer"></div>
         ${q.topic ? `<p class="topic">${st.i + 1}. ${esc(q.topic)}</p>` : ""}
@@ -1550,7 +1574,9 @@
       case "match": {
         const rows = q.pairs.map((p, k) => {
           const n = Object.values(ans).filter((a) => a.a[S.shuf[si].left.indexOf(k)] === k).length;
-          return `<div class="mrow"><span class="mcell left">${esc(p[1])}</span><span class="mcell right">${Q.face(p[2])}<span>${esc(pairName(p))}</span></span><span class="muted">${n} got it</span></div>`;
+          // person on the left, their artist / song on the right (as on the phones)
+          const thing = pairAudio(p) ? `<button class="mcell right songbtn" data-song="${k}">▶ ${esc(p[1])}${pairAudio(p).title ? `<small class="songtitle">${esc(pairAudio(p).title)}</small>` : ""}</button>` : `<span class="mcell right">${esc(p[1])}</span>`;
+          return `<div class="mrow"><span class="mcell left">${Q.face(p[2])}<span>${esc(pairName(p))}</span></span>${thing}<span class="muted">${n} got it</span></div>`;
         }).join("");
         return `<div class="matchreveal">${rows}</div>${scoreList(si)}`;
       }
@@ -1734,6 +1760,7 @@
     if (t.dataset.tie) { const cs = curCh(); const ties = (cs.ties ||= {}); ties[t.dataset.tie] = !ties[t.dataset.tie]; save(); return render(); }
     if (t.id === "primary") return primary();
     if (t.id === "replay") return playCur();
+    if (t.dataset.song !== undefined) return playSong(Number(t.dataset.song));
     if (t.id === "skip") return skip();
     if (t.id === "remotebtn") { showRemoteQr = !showRemoteQr; return render(); }
     if (t.id === "musicclear") { Music.clear().then(render); return; }
@@ -1760,7 +1787,10 @@
   });
 
   Music.loadSaved().then(() => { if (S.phase === "lobby") render(); });
-  QZ.rounds.forEach((r) => r.questions.forEach((q) => { if (q.clip) { Music.preload(`${q.clip}.mp3`); Music.preload(`${q.clip}-reveal.mp3`); } }));
+  QZ.rounds.forEach((r) => r.questions.forEach((q) => {
+    if (q.clip) { Music.preload(`${q.clip}.mp3`); Music.preload(`${q.clip}-reveal.mp3`); }
+    if (q.type === "match") q.pairs.forEach((p) => { if (pairAudio(p)?.clip) Music.preload(`${pairAudio(p).clip}.mp3`); });
+  }));
   connect();
   render();
 })();

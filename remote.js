@@ -66,6 +66,7 @@
         return `<p class="muted">Round ${h.round.n}: ${esc(h.round.title)} · Q${h.qn}/${h.round.count}${h.phase === "question" ? ` · <span id="rtimer"></span>` : ""}</p>
           ${h.topic ? `<p class="topic">${h.qn}. ${esc(h.topic)}</p>` : ""}
           <h2 class="rq">${esc(h.q)}</h2>
+          ${h.songs ? `<p class="muted small">Tap a song to play it on the TV (tap again to stop)</p><div class="rsongs">${h.songs.map((x) => `<button class="rsong ${x.on ? "on" : ""}" data-song="${x.k}">${x.on ? "🔊" : "▶"} ${esc(x.t)}${x.title ? `<small>${esc(x.title)}</small>` : ""}</button>`).join("")}</div>` : ""}
           ${progress}`;
       }
       case "challenge":
@@ -116,6 +117,7 @@
     if (b.dataset.m) send("mission:" + b.dataset.m);
     if (b.dataset.mark) send("mark:" + b.dataset.mark);
     if (b.dataset.ord) send(b.dataset.ord);
+    if (b.dataset.song !== undefined) send("song:" + b.dataset.song);
   });
   render();
 })();

@@ -20,6 +20,9 @@
 //  match      Drag to line up        { type: "match", q: "...", pairs: [["Name", "Sport"], ...] }
 //             Add a photo to a pair: ["Name", "Sport", "images/name.jpg"]
 //             faces: true  shows only the photos (names appear at the reveal)
+//             Songs to match: put the song as a 4th item and the TV gets a ▶ button for each one
+//               ["Tim", "Song 1", "images/people/tim.jpg", { song: "part of the file name", start: 40, length: 25 }]
+//               (the songs stay in this order; the question only ends when you press Reveal or time runs out)
 //  order      Drag into order        { type: "order", q: "...", items: [first ... last], top: "Smallest", bottom: "Biggest" }
 //  tension    Aim for number 10 on a hidden list (#1–10 score 100–1000, #11+ lose 200 each step, not on it 0)
 //             { type: "tension", q: "...", list: [["First"], ["Second", "alt name"], ... ] }   (10–15 entries, in order)
@@ -252,13 +255,13 @@ window.QUIZ = {
       questions: [
         { type: "vote", q: "Who is most likely to cry at the Christmas adverts?", art: "images/people/lewis-cry.jpg" },
         { type: "poll", q: "🔥 HOT TAKE: the best thing on the Christmas plate?", options: ["Pigs in blankets", "Roast potatoes", "Stuffing", "Parsnips", "Turkey (lol)"] },
-        { type: "faceoff", q: "🤼 Who would win a wrestle?", pair: ["Charlotte", "Hannah"], image: "images/ashleigh/wrestle.jpg" },
-        { type: "faceoff", q: "🥧 Who would win a mince pie eating contest?" },
-        { type: "faceoff", q: "🦌 Who would survive longer lost in Lapland?" },
-        { type: "faceoff", q: "🎅 Who is Santa putting on the naughty list?" },
-        { type: "faceoff", q: "🏠 Who would last longer against the Home Alone traps?" },
-        { type: "faceoff", q: "🕺 Who would win a dance-off at the Christmas party?" },
-        { type: "faceoff", q: "😴 Who is first asleep on the sofa after Christmas dinner?" },
+        { type: "faceoff", q: "🤼 Who would win a wrestle?", image: "images/ashleigh/wrestle.jpg" },
+        { type: "faceoff", q: "🏊 Who is most likely to suggest skinny dipping?" },
+        { type: "faceoff", q: "🦌 Who would survive longer in Lapland without any money?" },
+        { type: "faceoff", q: "🎅 Who is most likely to have a crush on Santa?" },
+        { type: "faceoff", q: "🎄 Who is most likely to eat a Christmas decoration?" },
+        { type: "faceoff", q: "🥔 Who is most likely to keep a roast potato in their pocket for later?" },
+        { type: "faceoff", q: "🧀 Who is most likely to eat a cheese board in the bath?" },
         { type: "faceoff", q: "🍷 Who gets kicked out of the work Christmas party first?" },
       ],
     },
@@ -364,6 +367,43 @@ window.QUIZ = {
         { topic: "Tits", type: "choice", q: "What is the average bra size in the UK?", options: ["34B", "36C", "36DD", "38E"], answer: 2, art: "images/ashleigh/ash-results.jpg" },
       ],
     },
+
+    // ------------------------------------------------------------------
+    {
+      title: "Spotify Wrapped",
+      subtitle: "The top artists are in. Whose is whose?",
+      time: 90,
+      questions: [
+        {
+          type: "match", q: "🎧 Whose top artist is it? Drag each artist next to their person.",
+          pairs: [
+            ["Tim", "Bad Bunny", "images/people/tim.jpg"],
+            ["Kate", "Khalid", "images/people/kate.jpg"],
+            ["Hannah", "Miley Cyrus", "images/people/hannah.jpg"],
+            ["Charlotte", "Rebecca Black", "images/people/charlotte.jpg"],
+            ["Jamie", "Hans Zimmer", "images/people/jamie.jpg"],
+            ["Ollie", "Tom Grennan", "images/people/ollie.jpg"],
+            ["Lewis", "Olivia Rodrigo", "images/people/lewis.jpg"],
+            ["Ashleigh", "Glass Animals", "images/people/ashleigh.jpg"],
+          ],
+        },
+        {
+          // the TV plays each song from clips/ (made from songs/ with: node tools/make-clips.js)
+          // songs stay in this order; title is shown at the reveal (and to you on the remote)
+          type: "match", q: "🔊 Whose song is it? One of them is THE IMPOSTER 🕵️", time: 300,
+          pairs: [
+            ["Charlotte", "Song 1", "images/people/charlotte.jpg", { clip: "clips/r7s1", song: "void", title: "Void · The Neighbourhood", start: 30, length: 25 }],
+            ["Lewis", "Song 2", "images/people/lewis.jpg", { clip: "clips/r7s2", song: "mph", title: "MPH · Doechii", start: 30, length: 25 }],
+            ["Jamie", "Song 3", "images/people/jamie.jpg", { clip: "clips/r7s3", song: "imperial march", title: "The Imperial March · John Williams", start: 0, length: 25 }],
+            ["🕵️ The Imposter", "Song 4", null, { clip: "clips/r7s4", song: "climb", title: "The Climb · Miley Cyrus", start: 30, length: 25 }],
+            ["Kate", "Song 5", "images/people/kate.jpg", { clip: "clips/r7s5", song: "back on 74", title: "Back on 74 · Jungle", start: 30, length: 25 }],
+            ["Ashleigh", "Song 6", "images/people/ashleigh.jpg", { clip: "clips/r7s6", song: "rock music", title: "Rock Music · Charli xcx", start: 30, length: 25 }],
+            ["Ollie", "Song 7", "images/people/ollie.jpg", { clip: "clips/r7s7", song: "cool calm", title: "Cool & Calm · Sticky Fingers", start: 30, length: 25 }],
+            ["Tim", "Song 8", "images/people/tim.jpg", { clip: "clips/r7s8", song: "fei yu ching", title: "Yi Jian Mei · Fei Yu-ching", start: 30, length: 25 }],
+          ],
+        },
+      ],
+    },
   ],
 
   // ====================================================================
@@ -381,13 +421,10 @@ window.QUIZ = {
   //    skipReady: true   no Ready step: it starts the moment it comes up
   // ====================================================================
   challenges: [
-    { type: "reaction", after: [1, 7], image: "images/people/hannah-reaction.jpg" },
-    { type: "tapfrenzy", after: [3, 3], image: "images/ashleigh/tap-frenzy.jpg" },
-    { type: "shake", after: [5, 5], image: "images/people/tim-shake.jpg" },
-    { type: "stopclock", after: [4, 3], image: "images/ashleigh/stop-the-clock.jpg" },
-    { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE", after: [2, 5], skipReady: true, image: "images/ashleigh/sock-hunt.jpg" },
-    { type: "task", title: "Hide the Satsuma", task: "Hide a satsuma somewhere in this room while the host covers their eyes. NOT on your person! Then the host has 30 seconds to find them. The last one found wins.", time: 90, after: [3, 8] },
-    { type: "task", title: "Spoon Nose", task: "Balance a spoon on your nose. Last spoon standing wins! The host calls it.", after: [6, 5], image: "images/people/charlotte-spoon.jpg" },
+    { type: "reaction", after: [3, 5], image: "images/people/hannah-reaction.jpg" },
+    { type: "tapfrenzy", after: [5, 5], image: "images/ashleigh/tap-frenzy.jpg" },
+    { type: "task", title: "Sock Race", task: "Bring the host a SOCK! 🧦", race: true, button: "I'VE GOT ONE", after: [4, 3], skipReady: true, image: "images/ashleigh/sock-hunt.jpg" },
+    { type: "task", title: "Hide the Satsuma", task: "Hide a satsuma somewhere in this room while the host covers their eyes. NOT on your person! Then the host has 30 seconds to find them. The last one found wins.", time: 90, after: [1, 10] },
     // More ideas:
     // { type: "task", title: "Hat Trick", task: "Put something on your head that ISN'T a hat", race: true, button: "DONE" },
     // { type: "task", title: "Crack Up", task: "Make the host laugh. No touching.", time: 60 },

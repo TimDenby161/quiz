@@ -82,4 +82,23 @@ QUIZ.rounds.forEach((r) => r.questions.forEach((q) => {
   console.log(`${q.clip}  ←  ${parts.map((a) => path.basename(fileFor(a.song))).join(" + ")}`);
   made++;
 }));
-console.log(`${made} questions done.`);
+// songs in a match question: each pair's song with a clip gets <clip>.mp3, played plain
+function makePlain(a, out) {
+  const file = fileFor(a.song), start = a.start ?? 30, length = a.length ?? 25;
+  const filter = `[0:a]atrim=start=${start}:duration=${length},asetpts=PTS-STARTPTS,aresample=44100,loudnorm=I=-14:TP=-1.5,aresample=44100,afade=t=in:d=0.3,areverse,afade=t=in:d=1,areverse[o]`;
+  ff(["-i", file, "-filter_complex", filter, "-map", "[o]", "-ac", "2", "-b:a", "160k", out]);
+  return file;
+}
+QUIZ.rounds.forEach((r) => r.questions.forEach((q) => {
+  if (q.type !== "match") return;
+  q.pairs.forEach((p) => {
+    const a = p[3];
+    if (!a || typeof a !== "object" || !a.clip) return;
+    const base = path.join(root, a.clip);
+    fs.mkdirSync(path.dirname(base), { recursive: true });
+    const file = makePlain(a, `${base}.mp3`);
+    console.log(`${a.clip}  ←  ${path.basename(file)}`);
+    made++;
+  });
+}));
+console.log(`${made} clips done.`);
