@@ -60,9 +60,10 @@
     for (let i = 0; i < 4; i++) s += A[Math.floor(Math.random() * A.length)];
     return s;
   }
-  function fresh(room, players) {
+  const newKey = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
+  function fresh(room, players, rkey) {
     return {
-      v: quizHash, room: room || newCode(), phase: "lobby", si: -1, steps: null,
+      v: quizHash, room: room || newCode(), rkey: rkey || newKey(), // rkey: the host remote's secret phase: "lobby", si: -1, steps: null,
       players: players || {}, kicked: {}, ans: {}, ov: {}, votes: {}, ch: {}, order: {},
       shuf: {}, face: {}, guess: {}, gorder: {}, gi: 0, gstage: "", gEnds: 0,
       endsAt: 0, voteEndsAt: 0, prevRanks: {},
@@ -72,7 +73,7 @@
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !S.room) S = fresh();
-  if (S.v !== quizHash) S = fresh(S.room, S.phase === "lobby" ? S.players : {}); // questions added/removed/moved
+  if (S.v !== quizHash) S = fresh(S.room, S.phase === "lobby" ? S.players : {}, S.rkey); // questions added/removed/moved (same room, so the remote keeps working)
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
   save();
 
@@ -516,7 +517,7 @@
   //  who has answered, what's next, and the buttons. While it's connected
   //  the TV hides its buttons.
   // =====================================================================
-  if (!S.rkey) { S.rkey = Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10); save(); }
+  if (!S.rkey) { S.rkey = newKey(); save(); }
   let remoteSeen = 0, showRemoteQr = false;
   const remoteOn = () => Date.now() - remoteSeen < 12000;
   const remoteUrl = () => new URL("remote.html", location.href).href + `?room=${S.room}&key=${S.rkey}`;
