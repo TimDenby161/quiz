@@ -42,8 +42,8 @@
   let testId = "", testSentAt = 0;
   function soundTestBox() {
     const mine = testId && h.testId === testId;
-    let msg = `<p class="muted small">Plays a few seconds of music on the laptop.</p>`;
-    if (mine && h.testResult === "ok") msg = `<p class="ok">✓ The laptop is playing a few seconds of Last Christmas. Can't hear it? Check the laptop's volume and speakers.</p>`;
+    let msg = `<p class="muted small">Plays a bit of Jingle Bells on the laptop.</p>`;
+    if (mine && h.testResult === "ok") msg = `<p class="ok">✓ The laptop is playing a bit of Jingle Bells. Can't hear it? Check the laptop's volume and speakers.</p>`;
     else if (mine && h.testResult === "locked") msg = `<p class="soundbad">🔇 The laptop's sound is still locked (it says "${esc(h.testState || "?")}"). Click on the quiz page on the laptop, then press Test sound again.</p>`;
     else if (testId && Date.now() - testSentAt < 6000) msg = `<p class="muted">Sent to the laptop…</p>`;
     else if (testId) msg = `<p class="soundbad">⚠️ The laptop didn't answer. Reload the host page on the laptop, then try again.</p>`;
