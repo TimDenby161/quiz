@@ -519,6 +519,14 @@
   // =====================================================================
   if (!S.rkey) { S.rkey = newKey(); save(); }
   let remoteSeen = 0, showRemoteQr = false;
+  // Test sound (from the remote): a few seconds of a real clip, and tell the remote whether it could play
+  let lastTest = null;
+  function soundTest() {
+    const ok = soundOn();
+    lastTest = { at: Date.now(), ok };
+    if (ok) { Music.playUrl("clips/r2q1-reveal.mp3"); setTimeout(() => Music.stop(), 6000); }
+    sendHost();
+  }
   const remoteOn = () => Date.now() - remoteSeen < 12000;
   const remoteUrl = () => new URL("remote.html", location.href).href + `?room=${S.room}&key=${S.rkey}`;
   setInterval(() => { if (document.body.classList.contains("remote-on") !== remoteOn()) render(); }, 2000);
@@ -527,7 +535,7 @@
     const fresh = !remoteOn();
     remoteSeen = Date.now();
     if (fresh) showRemoteQr = false;
-    if (a === "soundtest") return Sound.fanfare();
+    if (a === "soundtest") return soundTest();
     if (a === "primary") { const b = document.getElementById("primary"); if (b && !b.disabled) return primary(); }
     else if (a === "skip" && S.phase !== "lobby" && S.phase !== "final") return skip();
     else if (a === "replay") playCur();
@@ -564,6 +572,7 @@
     const st = step(), q = curQ(), si = S.si, btn = document.getElementById("primary");
     const h = {
       soundOff: !soundOn(), soundTest: S.phase === "round" && isFirstRound(),
+      testResult: lastTest && Date.now() - lastTest.at < 20000 ? (lastTest.ok ? "ok" : "locked") : "",
       room: S.room, phase: S.phase, btn: btn ? btn.textContent.trim() : "", btnOff: !btn || btn.disabled,
       canBack: S.phase !== "lobby" && !!S.steps && S.si > 0, replay: !!(q && (q.audio || q.clip) && ["question", "reveal"].includes(S.phase)),
       players: playerIds().map(nameOf), next: S.phase === "lobby" ? stepLabel(buildSteps()[0]) : stepLabel(step(si + 1)),

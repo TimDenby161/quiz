@@ -562,3 +562,4 @@ body.has-side main { max-width: none; margin: 0 24px 0 290px; }
 #soundgate { position: fixed; inset: 0 0 auto 0; margin: 16px auto 0; width: min(560px, 90vw); z-index: 50; border: 0; border-radius: 20px;
   padding: 18px 24px; background: #e5546b; color: #fff; font: inherit; font-size: 1.4em; line-height: 1.3; box-shadow: 0 10px 40px rgba(0,0,0,.5); cursor: pointer; }
 .ralert.soundoff { background: #e5546b; color: #fff; }
+.soundbad { background: #e5546b; color: #fff; border-radius: 12px; padding: 10px 12px; font-weight: 600; }

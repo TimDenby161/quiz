@@ -47,7 +47,10 @@
         return `<div class="center"><p class="muted">Round ${h.round.n} of ${h.round.of}</p><h1 class="title">${esc(h.round.title)}</h1>
           ${Q.safeImg(h.round.image) ? `<img class="roundpic" src="${esc(h.round.image)}" alt="">` : ""}
           <p>${esc(h.round.subtitle)}</p>
-          ${h.soundTest ? `<button id="soundtest" class="btn ghost">🔊 Test sound</button><p class="muted small">Plays a ta-da on the laptop. Nothing? Click the laptop screen once, then try again.</p>` : ""}</div>`;
+          ${h.soundTest ? `<button id="soundtest" class="btn ghost">🔊 Test sound</button>
+            ${h.testResult === "ok" ? `<p class="ok">✓ Playing a few seconds of Last Christmas on the laptop. Can't hear it? Check the laptop's volume and speakers.</p>`
+              : h.testResult === "locked" ? `<p class="soundbad">🔇 The laptop's sound is locked. Click anywhere on the laptop screen once, then press Test sound again.</p>`
+              : `<p class="muted small">Plays a few seconds of music on the laptop.</p>`}` : ""}</div>`;
       case "question": case "voting": case "guess": case "reveal": {
         const progress = h.phase === "reveal" && h.scores
           ? `<h3>This question</h3><ol class="rscores">${h.scores.map((s) => `<li><span>${esc(s.n)}</span><b>${s.p > 0 ? "+" : ""}${s.p}</b></li>`).join("")}</ol>`
