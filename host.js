@@ -530,7 +530,7 @@
     const ok = soundOn();
     let state = "unknown"; try { state = ac().state; } catch { /* no audio */ }
     lastTest = { at: Date.now(), ok, id, state };
-    if (ok) Sound.jingle();
+    if (ok) Music.playUrl("clips/test-sound.mp3"); // a real audio file, same player as the song clips
     sendHost();
   }
   const remoteOn = () => Date.now() - remoteSeen < 12000;
@@ -1168,27 +1168,6 @@
             o.frequency.exponentialRampToValueAtTime(600, t + i * 1.4 + 1.4);
           }
           o.connect(lp); o.start(t); o.stop(t + dur);
-        }
-      } catch { /* no audio */ }
-    },
-    // Test sound: the first line of Jingle Bells on bells-ish tones (not one of the quiz's songs)
-    jingle() {
-      try {
-        const c = ac(); c.resume();
-        const q = 0.24, E = 659.25, G = 783.99, C = 523.25, D = 587.33;
-        const notes = [[E, 1], [E, 1], [E, 2], [E, 1], [E, 1], [E, 2], [E, 1], [G, 1], [C, 1.5], [D, 0.5], [E, 4]];
-        let t = c.currentTime + 0.05;
-        for (const [f, beats] of notes) {
-          const len = beats * q;
-          for (const [mult, vol] of [[1, 0.35], [2, 0.08]]) { // a little overtone so it rings
-            const o = c.createOscillator(), g = c.createGain();
-            o.type = "triangle"; o.frequency.value = f * mult;
-            g.gain.setValueAtTime(0.0001, t);
-            g.gain.exponentialRampToValueAtTime(vol, t + 0.015);
-            g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.2, len * 0.95));
-            o.connect(g).connect(c.destination); o.start(t); o.stop(t + len + 0.05);
-          }
-          t += len;
         }
       } catch { /* no audio */ }
     },
@@ -1864,6 +1843,7 @@
   });
 
   Music.loadSaved().then(() => { if (S.phase === "lobby") render(); });
+  Music.preload("clips/test-sound.mp3");
   QZ.rounds.forEach((r) => r.questions.forEach((q) => {
     if (q.clip) { Music.preload(`${q.clip}.mp3`); Music.preload(`${q.clip}-reveal.mp3`); }
     if (q.type === "match") q.pairs.forEach((p) => { if (pairAudio(p)?.clip) Music.preload(`${pairAudio(p).clip}.mp3`); });
