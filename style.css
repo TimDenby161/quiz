@@ -566,3 +566,8 @@ body.has-side main { max-width: none; margin: 0 24px 0 290px; }
 .soundtest { margin: 4px 0 14px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.06); }
 .soundtest .btn { width: 100%; }
 .soundtest p { margin: 8px 0 0; }
+
+/* TV: "Start a new game?" confirm box */
+.confirmnew { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.6); display: grid; place-items: center; }
+.confirmin { background: var(--card); border-radius: 20px; padding: 28px 32px; max-width: 520px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.confirmin .actions { justify-content: center; gap: 12px; }

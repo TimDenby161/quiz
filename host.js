@@ -63,7 +63,8 @@
   const newKey = () => Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10);
   function fresh(room, players, rkey) {
     return {
-      v: quizHash, room: room || newCode(), rkey: rkey || newKey(), // rkey: the host remote's secret phase: "lobby", si: -1, steps: null,
+      v: quizHash, room: room || newCode(), rkey: rkey || newKey(), // rkey: the host remote's secret
+      phase: "lobby", si: -1, steps: null,
       players: players || {}, kicked: {}, ans: {}, ov: {}, votes: {}, ch: {}, order: {},
       shuf: {}, face: {}, guess: {}, gorder: {}, gi: 0, gstage: "", gEnds: 0,
       endsAt: 0, voteEndsAt: 0, prevRanks: {},
@@ -73,6 +74,7 @@
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S || !S.room) S = fresh();
+  if (!S.phase) S = fresh(S.room, S.players, S.rkey); // a broken save (no phase): start it cleanly in the lobby
   if (S.v !== quizHash) S = fresh(S.room, S.phase === "lobby" ? S.players : {}, S.rkey); // questions added/removed/moved (same room, so the remote keeps working)
   const save = () => localStorage.setItem(KEY, JSON.stringify(S));
   save();
@@ -1546,6 +1548,9 @@
       html = `<aside class="sideboard"><h3>Leaderboard</h3><ol>${rows}</ol></aside>` + html;
     }
     document.body.classList.toggle("has-side", side);
+    if (confirmNew) html += `<div class="confirmnew"><div class="confirmin"><h2>Start a new game?</h2>
+      <p>This ends the current game. Everyone's points will be lost, and there'll be a new room code.</p>
+      <div class="actions"><button id="newgameno" class="btn ghost">Cancel</button><button id="newgameyes" class="btn">Yes, new game</button></div></div></div>`;
     $app.innerHTML = html;
     document.body.classList.toggle("remote-on", remoteOn());
     sendHost();
@@ -1806,7 +1811,7 @@
     return advance();
   }
 
-  let confirmNew = 0;
+  let confirmNew = false; // the "Start a new game?" box is open
   $app.addEventListener("click", (e) => {
     const t = e.target.closest("button");
     if (!t || t.disabled) return;
@@ -1822,11 +1827,10 @@
     if (t.id === "musicclear") { Music.clear().then(render); return; }
     if (t.id === "newgame") {
       if (S.phase === "lobby" && !playerCount()) return newGame();
-      if (Date.now() - confirmNew < 3000) return newGame();
-      confirmNew = Date.now();
-      t.textContent = "Tap again to end this game";
-      setTimeout(() => { if (t.isConnected) render(); }, 3000);
-    } else if (t.id === "copy") {
+      confirmNew = true; return render();
+    } else if (t.id === "newgameyes") { confirmNew = false; return newGame(); }
+    else if (t.id === "newgameno") { confirmNew = false; return render(); }
+    else if (t.id === "copy") {
       const text = `${QZ.title}: results\n` + standings().map((p) => `${p.rank}. ${p.name} (${p.score})`).join("\n");
       navigator.clipboard?.writeText(text).then(() => { t.textContent = "Copied!"; }, () => { t.textContent = "Couldn't copy"; });
     }
