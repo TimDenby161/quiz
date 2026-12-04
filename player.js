@@ -297,7 +297,8 @@
   function wireDrag() {
     const list = document.getElementById("draglist");
     if (!list) return;
-    Q.sortable(list, (keys) => { dragDraft = { si: st.si, keys }; });
+    // match: drop onto a row to swap the two; order: rows slide to make room
+    Q.sortable(list, (keys) => { dragDraft = { si: st.si, keys }; }, { swap: st.q?.type === "match" });
     fitMatch();
   }
 

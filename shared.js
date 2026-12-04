@@ -148,7 +148,8 @@ window.Q = (() => {
 
   // ---------- drag to reorder (touch + mouse) ----------
   // list: element whose children have data-k. onChange(keys) after each drop.
-  function sortable(list, onChange) {
+  // opts.swap: drop onto another row to swap the two (nothing else moves); otherwise rows slide to make room
+  function sortable(list, onChange, opts = {}) {
     let drag = null;
     const gap = () => parseFloat(getComputedStyle(list).rowGap) || 0;
     list.addEventListener("pointerdown", (e) => {
@@ -159,7 +160,18 @@ window.Q = (() => {
       it.setPointerCapture(e.pointerId);
       it.classList.add("dragging");
     });
+    // swap mode: which other row is the dragged one over?
+    function overRow() {
+      const r = drag.it.getBoundingClientRect(), mid = r.top + r.height / 2;
+      return [...list.children].find((c) => c !== drag.it && (() => { const cr = c.getBoundingClientRect(); return mid >= cr.top && mid <= cr.bottom; })()) || null;
+    }
+    function settleSwap(e) {
+      drag.it.style.transform = `translateY(${e.clientY - drag.startY}px)`;
+      const t = overRow();
+      if (t !== drag.target) { drag.target?.classList.remove("swaptarget"); t?.classList.add("swaptarget"); drag.target = t; }
+    }
     function settle(e) {
+      if (opts.swap) return settleSwap(e);
       const it = drag.it;
       const move = () => { it.style.transform = `translateY(${e.clientY - drag.startY}px)`; };
       move();
@@ -177,6 +189,11 @@ window.Q = (() => {
     const end = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       settle(e);
+      if (opts.swap && drag.target) { // swap the two rows
+        const a = drag.it, b = drag.target, ph = document.createElement("div");
+        b.classList.remove("swaptarget");
+        list.replaceChild(ph, a); list.replaceChild(a, b); list.replaceChild(b, ph);
+      }
       drag.it.style.transform = "";
       drag.it.classList.remove("dragging");
       drag = null;
