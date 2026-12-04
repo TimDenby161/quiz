@@ -521,10 +521,16 @@
   let remoteSeen = 0, showRemoteQr = false;
   // Test sound (from the remote): a few seconds of a real clip, and tell the remote whether it could play
   let lastTest = null;
-  function soundTest() {
+  async function soundTest(id) {
+    if (id && lastTest?.id === id) return sendHost(); // the phone sent it again: just answer again
+    lastTest = { at: Date.now(), ok: false, id, state: "checking" };
+    // if the laptop has been clicked at all, the browser may let us switch the sound on now
+    try { await Promise.race([ac().resume(), new Promise((r) => setTimeout(r, 500))]); } catch { /* no audio */ }
+    soundCheck();
     const ok = soundOn();
-    lastTest = { at: Date.now(), ok };
-    if (ok) { Music.playUrl("clips/r2q1-reveal.mp3"); setTimeout(() => Music.stop(), 6000); }
+    let state = "unknown"; try { state = ac().state; } catch { /* no audio */ }
+    lastTest = { at: Date.now(), ok, id, state };
+    if (ok) { Music.playUrl("clips/r2q1-reveal.mp3"); setTimeout(() => { if (lastTest?.id === id) Music.stop(); }, 6000); }
     sendHost();
   }
   const remoteOn = () => Date.now() - remoteSeen < 12000;
@@ -535,7 +541,7 @@
     const fresh = !remoteOn();
     remoteSeen = Date.now();
     if (fresh) showRemoteQr = false;
-    if (a === "soundtest") return soundTest();
+    if (/^soundtest(:|$)/.test(String(a))) return soundTest(String(a).slice(10));
     if (a === "primary") { const b = document.getElementById("primary"); if (b && !b.disabled) return primary(); }
     else if (a === "skip" && S.phase !== "lobby" && S.phase !== "final") return skip();
     else if (a === "replay") playCur();
@@ -572,7 +578,7 @@
     const st = step(), q = curQ(), si = S.si, btn = document.getElementById("primary");
     const h = {
       soundOff: !soundOn(), soundTest: S.phase === "round" && isFirstRound(),
-      testResult: lastTest && Date.now() - lastTest.at < 20000 ? (lastTest.ok ? "ok" : "locked") : "",
+      testResult: lastTest && lastTest.state !== "checking" && Date.now() - lastTest.at < 20000 ? (lastTest.ok ? "ok" : "locked") : "", testId: lastTest?.id || "", testState: lastTest?.state || "",
       room: S.room, phase: S.phase, btn: btn ? btn.textContent.trim() : "", btnOff: !btn || btn.disabled,
       canBack: S.phase !== "lobby" && !!S.steps && S.si > 0, replay: !!(q && (q.audio || q.clip) && ["question", "reveal"].includes(S.phase)),
       players: playerIds().map(nameOf), next: S.phase === "lobby" ? stepLabel(buildSteps()[0]) : stepLabel(step(si + 1)),
@@ -1111,7 +1117,18 @@
   let actx = null;
   const ac = () => (actx ||= new (window.AudioContext || window.webkitAudioContext)());
   // browsers only allow sound after someone clicks: unlock it on the first click or key on the TV
-  for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { try { ac().resume().then(soundCheck); } catch { /* no audio */ } }, { passive: true });
+  // Every kind of click/tap/key counts (Safari ignores some), and a silent blip is played inside the
+  // click itself, which is what finally convinces Safari to let the page make sound.
+  function unlockSound() {
+    try {
+      const c = ac();
+      c.resume().then(soundCheck, soundCheck);
+      const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource();
+      src.buffer = b; src.connect(c.destination); src.start(0);
+    } catch { /* no audio */ }
+    setTimeout(soundCheck, 300);
+  }
+  for (const ev of ["pointerdown", "mousedown", "touchend", "click", "keydown"]) addEventListener(ev, unlockSound, { passive: true, capture: true });
   // With the remote, nobody may ever click the laptop, so the sound stays locked. Show a big button
   // on the TV (and a warning on the remote) until someone clicks the laptop once.
   const soundOn = () => { try { return ac().state === "running"; } catch { return true; } };

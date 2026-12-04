@@ -38,19 +38,27 @@
     ? `<div class="rmbar"><button id="mtoggle" class="rmhead">🤫 Missions ${showMissions ? "▾ hide" : "▸ show"}</button>
        <div class="rmbtns">${h.missions.map((x) => `<button class="rmb ${x.ok ? "on" : x.said ? "said" : ""}" data-m="${esc(x.id)}">${x.ok ? "✓ " : x.said ? "🔔 " : ""}${esc(x.n)}</button>`).join("")}</div></div>` : "";
 
+  // Test sound (first round's title card): sends a test to the laptop and shows what it said back
+  let testId = "", testSentAt = 0;
+  function soundTestBox() {
+    const mine = testId && h.testId === testId;
+    let msg = `<p class="muted small">Plays a few seconds of music on the laptop.</p>`;
+    if (mine && h.testResult === "ok") msg = `<p class="ok">✓ The laptop is playing a few seconds of Last Christmas. Can't hear it? Check the laptop's volume and speakers.</p>`;
+    else if (mine && h.testResult === "locked") msg = `<p class="soundbad">🔇 The laptop's sound is still locked (it says "${esc(h.testState || "?")}"). Click on the quiz page on the laptop, then press Test sound again.</p>`;
+    else if (testId && Date.now() - testSentAt < 6000) msg = `<p class="muted">Sent to the laptop…</p>`;
+    else if (testId) msg = `<p class="soundbad">⚠️ The laptop didn't answer. Reload the host page on the laptop, then try again.</p>`;
+    return `<div class="soundtest"><button id="soundtest" class="btn">🔊 Test sound</button>${msg}</div>`;
+  }
+
   function body() {
     switch (h.phase) {
       case "lobby":
         return `<h2>${h.players.length} player${h.players.length === 1 ? "" : "s"} in</h2>
           <div class="chips">${names(h.players, "") || `<span class="muted">Nobody yet…</span>`}</div>`;
       case "round":
-        return `<div class="center"><p class="muted">Round ${h.round.n} of ${h.round.of}</p><h1 class="title">${esc(h.round.title)}</h1>
+        return `<div class="center">${h.soundTest ? soundTestBox() : ""}<p class="muted">Round ${h.round.n} of ${h.round.of}</p><h1 class="title">${esc(h.round.title)}</h1>
           ${Q.safeImg(h.round.image) ? `<img class="roundpic" src="${esc(h.round.image)}" alt="">` : ""}
-          <p>${esc(h.round.subtitle)}</p>
-          ${h.soundTest ? `<button id="soundtest" class="btn ghost">🔊 Test sound</button>
-            ${h.testResult === "ok" ? `<p class="ok">✓ Playing a few seconds of Last Christmas on the laptop. Can't hear it? Check the laptop's volume and speakers.</p>`
-              : h.testResult === "locked" ? `<p class="soundbad">🔇 The laptop's sound is locked. Click anywhere on the laptop screen once, then press Test sound again.</p>`
-              : `<p class="muted small">Plays a few seconds of music on the laptop.</p>`}` : ""}</div>`;
+          <p>${esc(h.round.subtitle)}</p></div>`;
       case "question": case "voting": case "guess": case "reveal": {
         const progress = h.phase === "reveal" && h.scores
           ? `<h3>This question</h3><ol class="rscores">${h.scores.map((s) => `<li><span>${esc(s.n)}</span><b>${s.p > 0 ? "+" : ""}${s.p}</b></li>`).join("")}</ol>`
@@ -117,7 +125,14 @@
     if (!b || b.disabled) return;
     if (b.id === "primary") send("primary");
     if (b.id === "replay") send("replay");
-    if (b.id === "soundtest") send("soundtest");
+    if (b.id === "soundtest") {
+      testId = Math.random().toString(36).slice(2, 8); testSentAt = Date.now();
+      const id = testId;
+      send("soundtest:" + id); render();
+      // messages can get lost: send it again until the laptop answers
+      [1500, 3000, 4500].forEach((ms) => setTimeout(() => { if (testId === id && h?.testId !== id) send("soundtest:" + id); }, ms));
+      setTimeout(render, 6100);
+    }
     if (b.id === "back") send("back");
     if (b.id === "mtoggle") { showMissions = !showMissions; return render(); }
     if (b.dataset.m) send("mission:" + b.dataset.m);
