@@ -447,61 +447,96 @@
     const [x, y, w, h] = Q.mapBox(view), H = Math.max(h, w * 0.85);
     return [x, y - (H - h) / 2, w, H];
   }
-  const drawPinMap = () => {
-    const el = document.getElementById("pinmap");
-    if (el && st?.q) el.innerHTML = Q.mapSvg(st.q.view, pinDraft ? [{ lat: pinDraft[0], lon: pinDraft[1], kind: "mine" }] : [], zoomBox || phoneBox(st.q.view));
-  };
-  // zoom by f (>1 = in) around a point in map units, kept inside the whole map
-  function zoomAt(f, px, py) {
-    const full = phoneBox(st.q.view), [x, y, w, h] = zoomBox || full;
-    const nw = Math.min(full[2], Math.max(full[2] / 16, w / f)), nh = nw * (h / w);
-    if (px === undefined) { px = x + w / 2; py = y + h / 2; }
-    let nx = px - (px - x) * (nw / w), ny = py - (py - y) * (nh / h);
-    nx = Math.min(full[0] + full[2] - nw, Math.max(full[0], nx));
-    ny = Math.min(full[1] + full[3] - nh, Math.max(full[1], ny));
-    zoomBox = nw >= full[2] - 1e-6 ? null : [nx, ny, nw, nh];
-    drawPinMap();
-  }
-  function panBy(dx, dy) { // map units
-    if (!zoomBox) return;
-    const full = phoneBox(st.q.view);
-    zoomBox[0] = Math.min(full[0] + full[2] - zoomBox[2], Math.max(full[0], zoomBox[0] - dx));
-    zoomBox[1] = Math.min(full[1] + full[3] - zoomBox[3], Math.max(full[1], zoomBox[1] - dy));
-    drawPinMap();
-  }
+  // The map is only built once. Zooming and panning change its viewBox; during a pinch or drag the
+  // drawn map is just stretched/slid with a CSS transform (smooth on phones) and committed on release.
   const toMap = (svg, cx, cy) => { const p = svg.createSVGPoint(); p.x = cx; p.y = cy; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  const mapEl = () => document.querySelector("#pinmap svg");
+  const curBox = () => zoomBox || phoneBox(st.q.view);
+  function clampBox([x, y, w, h]) {
+    const full = phoneBox(st.q.view);
+    w = Math.min(full[2], Math.max(full[2] / 16, w)); h = w * (full[3] / full[2]);
+    x = Math.min(full[0] + full[2] - w, Math.max(full[0], x));
+    y = Math.min(full[1] + full[3] - h, Math.max(full[1], y));
+    return [x, y, w, h];
+  }
+  function setView(box) { // show this part of the map (no rebuild); pins keep their size on screen
+    const svg = mapEl(), full = phoneBox(st.q.view);
+    zoomBox = box[2] >= full[2] - 1e-6 ? null : box;
+    if (!svg) return;
+    svg.style.transform = "";
+    svg.setAttribute("viewBox", (zoomBox || full).join(" "));
+    const r = (zoomBox || full)[2] / 55;
+    svg.querySelectorAll(".mpin circle").forEach((c) => c.setAttribute("r", r * 0.8));
+  }
+  // zoom by f (>1 = in) around a point in map units
+  function zoomAt(f, px, py) {
+    const [x, y, w, h] = curBox(), nw = w / f, nh = nw * (h / w);
+    if (px === undefined) { px = x + w / 2; py = y + h / 2; }
+    setView(clampBox([px - (px - x) * (nw / w), py - (py - y) * (nh / h), nw, nh]));
+  }
+  // while a finger is down: show `target` by transforming the map as it was drawn at `base`
+  let frame = 0, pendingView = null;
+  function preview(g, target) {
+    g.target = target; pendingView = g;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const svg = mapEl(), p = pendingView;
+      if (!svg || !p?.target) return;
+      const [bx, by, bw, bh] = p.base, [tx, ty, tw] = p.target, s = bw / tw;
+      svg.style.transform = `translate(${-s * (tx - bx) / bw * p.rect.width}px, ${-s * (ty - by) / bh * p.rect.height}px) scale(${s})`;
+    });
+  }
+  function commit(g) { if (g?.target) { if (frame) { cancelAnimationFrame(frame); frame = 0; } setView(g.target); g.target = null; } }
+  const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  function beginGesture(g) { // (re)start measuring from the map as it is now
+    const svg = mapEl();
+    g.base = curBox(); g.rect = svg.getBoundingClientRect(); g.target = null;
+    const pts = [...touches.values()];
+    if (pts.length >= 2) {
+      g.dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+      const m = mid(pts[0], pts[1]);
+      g.anchor = { x: g.base[0] + (m.x - g.rect.left) / g.rect.width * g.base[2], y: g.base[1] + (m.y - g.rect.top) / g.rect.height * g.base[3] };
+    } else g.from = pts[0];
+  }
   const touches = new Map(); let gesture = null;
   $app.addEventListener("pointerdown", (e) => {
     const svg = e.target.closest("#pinmap svg");
     if (!svg) return;
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 1) gesture = { moved: false, pinch: false, start: { x: e.clientX, y: e.clientY } };
-    else if (gesture) gesture.pinch = true;
+    else if (gesture) { gesture.pinch = true; commit(gesture); }
+    if (gesture) beginGesture(gesture);
   });
   $app.addEventListener("pointermove", (e) => {
     if (!touches.has(e.pointerId) || !gesture) return;
-    const svg = document.querySelector("#pinmap svg");
-    if (!svg) return;
-    const prev = touches.get(e.pointerId), now = { x: e.clientX, y: e.clientY };
-    if (touches.size >= 2) { // pinch: zoom by the change in finger distance, around the middle
-      const [a, b] = [...touches.values()], other = a === prev ? b : a;
-      const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(now.x - other.x, now.y - other.y);
-      if (d0 > 10) { const mid = toMap(svg, (now.x + other.x) / 2, (now.y + other.y) / 2); zoomAt(d1 / d0, mid.x, mid.y); }
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture, [bx, by, bw, bh] = g.base, R = g.rect;
+    if (touches.size >= 2) { // pinch: the spot between the fingers stays under them
+      const pts = [...touches.values()], d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), m = mid(pts[0], pts[1]);
+      const w = bw * g.dist / Math.max(1, d), h = w * (bh / bw);
+      preview(g, clampBox([g.anchor.x - (m.x - R.left) / R.width * w, g.anchor.y - (m.y - R.top) / R.height * h, w, h]));
     } else {
-      if (Math.hypot(now.x - gesture.start.x, now.y - gesture.start.y) > 8) gesture.moved = true;
-      if (gesture.moved && zoomBox) { const p0 = toMap(svg, prev.x, prev.y), p1 = toMap(svg, now.x, now.y); panBy(p1.x - p0.x, p1.y - p0.y); }
+      const now = touches.get(e.pointerId);
+      if (Math.hypot(now.x - g.start.x, now.y - g.start.y) > 8) g.moved = true;
+      if (g.moved && zoomBox) preview(g, clampBox([bx - (now.x - g.from.x) / R.width * bw, by - (now.y - g.from.y) / R.height * bh, bw, bh]));
     }
-    touches.set(e.pointerId, now);
   });
   const endTouch = (e) => {
     if (!touches.has(e.pointerId)) return;
     touches.delete(e.pointerId);
-    if (touches.size || !gesture) return;
+    if (!gesture) return;
+    commit(gesture);
+    if (touches.size) return beginGesture(gesture); // one finger still down: carry on dragging from here
     const g = gesture; gesture = null;
-    const svg = document.querySelector("#pinmap svg");
+    const svg = mapEl();
     if (e.type !== "pointerup" || g.moved || g.pinch || !svg || !st?.q) return;
     pinDraft = Q.mapPoint(svg, e.clientX, e.clientY, st.q.view); // a plain tap: drop the pin
-    drawPinMap();
+    const p = toMap(svg, e.clientX, e.clientY), r = curBox()[2] / 55;
+    let pin = svg.querySelector(".mpin.mine");
+    if (!pin) { pin = document.createElementNS("http://www.w3.org/2000/svg", "g"); pin.setAttribute("class", "mpin mine"); pin.appendChild(document.createElementNS("http://www.w3.org/2000/svg", "circle")); svg.appendChild(pin); }
+    const c = pin.querySelector("circle");
+    c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", r * 0.8);
     const lock = document.getElementById("pinlock");
     if (lock) lock.disabled = false;
   };
@@ -517,7 +552,7 @@
   $app.addEventListener("click", (e) => {
     const z = e.target.closest("[data-zoom]");
     if (!z || !st?.q) return;
-    if (z.dataset.zoom === "reset") { zoomBox = null; drawPinMap(); } else zoomAt(z.dataset.zoom === "in" ? 2 : 0.5);
+    if (z.dataset.zoom === "reset") setView(phoneBox(st.q.view)); else zoomAt(z.dataset.zoom === "in" ? 2 : 0.5);
   });
   $app.addEventListener("submit", (e) => {
     e.preventDefault();

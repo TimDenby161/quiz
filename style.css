@@ -537,7 +537,7 @@ body.has-side main { max-width: none; margin: 0 24px 0 290px; }
 .tbad { text-align: center; color: var(--wrong); font-weight: 700; margin: 8px auto 0; max-width: 1000px; }
 /* zoomable pin map on the phones */
 .mapwrap.zoomable { position: relative; }
-#pinmap svg { touch-action: none; display: block; }
+#pinmap svg { touch-action: none; display: block; transform-origin: 0 0; overflow: visible; will-change: transform; }
 .zoombtns { position: absolute; right: 8px; top: 8px; display: grid; gap: 6px; }
 .zoombtns button { width: 42px; height: 42px; border-radius: 10px; border: 0; background: rgba(0, 0, 0, 0.6); color: #fff; font: inherit; font-size: 1.4em; font-weight: 800; cursor: pointer; }
 .host .pinq-tv .qart, .host .pinq-tv .picin img { max-height: 52vh; }
